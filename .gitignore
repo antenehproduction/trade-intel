@@ -1,0 +1,9 @@
+# downloaded and generated data (rebuild with kc/README.md)
+data/
+# local environment and tool settings
+.venv/
+.claude/
+__pycache__/
+*.pyc
+*.log
+.~lock.*

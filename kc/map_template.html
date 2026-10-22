@@ -1,0 +1,538 @@
+<title>Shoreline Build Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/*__LEAFLET_CSS__*/
+/* Layout: one-screen tool. Left rail = filters + site list (swaps to site detail); right = vector site-plan map. Stacks on phones. */
+:root{
+  --bg:#eceeec; --panel:#f8f9f8; --ink:#1c2321; --muted:#5d6763; --line:#d3d8d5; --accent:#d9480f;
+  --map:#e4e7e4; --road:#ffffff; --road-major:#f3d9a4; --road-edge:#c9cec9; --park:#cfe3c9; --water:#b9d3e3; --bound:#7a8580;
+  --c-sfr:#2563a8; --c-twn:#c96f1a; --c-adu:#2e8b57; --c-dadu:#1a8f94; --c-mf:#8a3fa6;
+  --ok:#2e7d32; --warn:#b26a00; --bad:#b3261e; --chip:#e2e6e3;
+  --lot:#59635f; --bldg:#8d8478; --bldg-edge:#4f4840; --ease:#c2185b;
+  --tree:#2f7d32; --cv-shrub:#7cb342; --cv-grass:#c5e1a5; --cv-paved:#a3a7a5; --cv-bare:#d2b48c; --haz-hi:#c62828; --haz-mod:#ef8f00;
+  --f-display:"Barlow Condensed","Arial Narrow",sans-serif; --f-body:"IBM Plex Sans",system-ui,sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#141917; --panel:#1b211f; --ink:#e7ece9; --muted:#9aa5a0; --line:#2f3835; --accent:#ff7a3d;
+  --map:#1a201e; --road:#3a4440; --road-major:#6b5a35; --road-edge:#262e2b; --park:#1f3324; --water:#16303f; --bound:#7d8984;
+  --c-sfr:#5b9be0; --c-twn:#f0a04b; --c-adu:#55c083; --c-dadu:#3fc2c7; --c-mf:#c27be0;
+  --ok:#6cc070; --warn:#e3a33a; --bad:#f07067; --chip:#28302d; --lot:#a3aea9; --bldg:#7c7468; --bldg-edge:#c9bfb0; --ease:#f06292; --tree:#5cb860; --cv-shrub:#8bc34a; --cv-grass:#6f8f55; --cv-paved:#6d7370; --cv-bare:#a8875d; --haz-hi:#ef5350; --haz-mod:#ffb74d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141917; --panel:#1b211f; --ink:#e7ece9; --muted:#9aa5a0; --line:#2f3835; --accent:#ff7a3d;
+  --map:#1a201e; --road:#3a4440; --road-major:#6b5a35; --road-edge:#262e2b; --park:#1f3324; --water:#16303f; --bound:#7d8984;
+  --c-sfr:#5b9be0; --c-twn:#f0a04b; --c-adu:#55c083; --c-dadu:#3fc2c7; --c-mf:#c27be0;
+  --ok:#6cc070; --warn:#e3a33a; --bad:#f07067; --chip:#28302d; --lot:#a3aea9; --bldg:#7c7468; --bldg-edge:#c9bfb0; --ease:#f06292; --tree:#5cb860; --cv-shrub:#8bc34a; --cv-grass:#6f8f55; --cv-paved:#6d7370; --cv-bare:#a8875d; --haz-hi:#ef5350; --haz-mod:#ffb74d; color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--f-body);margin:0}
+.app{display:grid;grid-template-columns:minmax(300px,380px) 1fr;height:100%;min-height:0}
+.rail{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--panel);border-right:1px solid var(--line)}
+header{padding:14px 16px 10px;border-bottom:1px solid var(--line);display:grid;gap:8px}
+h1{font:700 26px/1 var(--f-display);letter-spacing:.01em;margin:0;text-wrap:balance}
+h1 small{display:block;font:500 12px/1.3 var(--f-body);color:var(--muted);letter-spacing:.02em;margin-top:4px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.stat{display:grid;gap:0}
+.stat b{font:600 22px/1.1 var(--f-display);font-variant-numeric:tabular-nums}
+.stat span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.filters{padding:10px 16px;border-bottom:1px solid var(--line);display:grid;gap:8px}
+.label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{border:1px solid var(--line);background:var(--chip);color:var(--ink);font:500 12px/1 var(--f-body);padding:6px 9px;border-radius:999px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.chip[aria-pressed="false"]{background:transparent;color:var(--muted);opacity:.75}
+.chip .dot{width:9px;height:9px;border-radius:50%;flex:none}
+.chip .n{color:var(--muted);font-variant-numeric:tabular-nums}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input[type=search],select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
+input[type=search]{flex:1;min-width:0}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.list{overflow:auto;min-height:0;flex:1}
+.item{display:grid;grid-template-columns:10px 1fr auto;gap:10px;align-items:start;padding:9px 16px;border-bottom:1px solid var(--line);cursor:pointer;background:none;border-left:0;border-right:0;border-top:0;width:100%;text-align:left;color:inherit;font:inherit}
+.item:hover{background:var(--chip)}
+.item .dot{width:10px;height:10px;border-radius:50%;margin-top:5px}
+.item .addr{font-weight:600}
+.item .sub{font-size:12px;color:var(--muted)}
+.item .yr{font:500 12px var(--f-mono);color:var(--muted)}
+.pill{display:inline-block;font:600 10.5px/1 var(--f-body);text-transform:uppercase;letter-spacing:.06em;padding:4px 7px;border-radius:4px;border:1px solid currentColor}
+.ph-Completed{color:var(--ok)} .ph-Under{color:var(--accent)} .ph-In{color:var(--c-sfr)} .ph-Waiting{color:var(--warn)} .ph-Closed{color:var(--muted)} .ph-Expired{color:var(--bad)}
+.detail{overflow:auto;min-height:0;flex:1;padding:14px 16px 28px;display:grid;gap:14px;align-content:start}
+.back{justify-self:start;background:none;border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;font-size:12px}
+.detail h2{font:700 24px/1.05 var(--f-display);margin:0;text-wrap:balance}
+.meta{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12.5px;color:var(--muted);align-items:center}
+.sec{display:grid;gap:6px}
+.sec h3{font:600 15px/1.2 var(--f-display);letter-spacing:.06em;text-transform:uppercase;margin:0;color:var(--muted)}
+.kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kv div{background:var(--bg);border-radius:6px;padding:8px}
+.kv b{display:block;font:600 20px/1.1 var(--f-display);font-variant-numeric:tabular-nums}
+.kv span{font-size:11px;color:var(--muted)}
+.firm{display:grid;gap:2px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.firm:last-child{border-bottom:0}
+.firm .nm{font-weight:600}
+.firm .ln{font-size:12.5px;color:var(--muted)}
+.score{font:600 12px var(--f-mono);color:var(--accent)}
+.trade{font-size:13px}
+.trade b{font-weight:600}
+.util{color:var(--muted);font-style:italic}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+td.mono,a.mono{font-family:var(--f-mono)}
+a{color:var(--accent)}
+.links{display:flex;flex-wrap:wrap;gap:8px}
+.links a{border:1px solid var(--line);border-radius:6px;padding:6px 9px;text-decoration:none;font-size:12.5px;color:var(--ink)}
+.links a:hover{border-color:var(--accent)}
+.note{font-size:11.5px;color:var(--muted)}
+.mapwrap{position:relative;min-width:0;min-height:0}
+#map{position:absolute;inset:0;background:var(--map)}
+.legend{position:absolute;right:12px;bottom:22px;z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;display:grid;gap:4px;box-shadow:0 2px 8px rgb(0 0 0 / .12)}
+.legend div{display:flex;gap:7px;align-items:center}
+.legend i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.legend i.ring{background:transparent!important;border:2.5px solid var(--accent)}
+.leaflet-container{background:var(--map);font:12px var(--f-body)}
+.leaflet-tooltip.st{background:transparent;border:0;box-shadow:none;color:var(--muted);font:500 10.5px var(--f-body);padding:0;text-shadow:0 0 3px var(--map),0 0 3px var(--map)}
+.leaflet-tooltip.st::before{display:none}
+.leaflet-tooltip.tip{background:var(--panel);color:var(--ink);border:1px solid var(--line);font:12px var(--f-body)}
+.leaflet-bar a{background:var(--panel);color:var(--ink);border-color:var(--line)}
+.leaflet-control-attribution{background:color-mix(in srgb,var(--panel) 80%,transparent)!important;color:var(--muted)}
+.leaflet-control-attribution a{color:var(--muted)}
+.layers{position:absolute;right:12px;top:12px;z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 11px;font-size:12.5px;display:grid;gap:5px;box-shadow:0 2px 8px rgb(0 0 0 / .12);min-width:170px}
+.layers label{display:flex;gap:7px;align-items:center;cursor:pointer}
+.layers input[type=range]{width:100%}
+.layers .note{font-size:11px}
+.zchip .dot{border-radius:3px}
+.site{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
+.site dt{color:var(--muted)}
+.site dd{margin:0;font-variant-numeric:tabular-nums}
+.zbadge{display:inline-block;font:600 12px/1 var(--f-mono);padding:3px 6px;border-radius:4px;color:#1c2321;border:1px solid rgb(0 0 0 / .25)}
+.coverbar{display:flex;height:14px;border-radius:4px;overflow:hidden;border:1px solid var(--line)}
+.coverbar span{display:block;height:100%}
+.coverlegend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px}
+.coverlegend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.loading{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12px;color:var(--muted)}
+@media (max-width:760px){
+  .layers{top:auto;bottom:12px;right:12px;min-width:0}
+  .app{grid-template-columns:1fr;grid-template-rows:52vh 1fr}
+  .mapwrap{grid-row:1}
+  .rail{grid-row:2;border-right:0;border-top:1px solid var(--line)}
+  .legend{display:none}
+  .stats b{font-size:19px}
+}
+@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important}}
+</style>
+
+<div class="app">
+  <aside class="rail">
+    <header>
+      <h1>Shoreline Build Map<small>Ground-up residential permits, 2017–2026 · City of Shoreline eTRAKiT</small></h1>
+      <div class="stats" aria-live="polite">
+        <div class="stat"><b id="sSites">0</b><span>Sites</span></div>
+        <div class="stat"><b id="sBld">0</b><span>Bldg permits</span></div>
+        <div class="stat"><b id="sUnits">0</b><span>Units*</span></div>
+        <div class="stat"><b id="sActive">0</b><span>Building now</span></div>
+      </div>
+    </header>
+    <div id="listView" style="display:contents">
+      <div class="filters">
+        <div class="row"><input type="search" id="q" placeholder="Address, firm, permit #, trade…" aria-label="Search sites"></div>
+        <div class="label">Project type</div>
+        <div class="chips" id="catChips"></div>
+        <div class="label">Status</div>
+        <div class="chips" id="phChips"></div>
+        <div class="row"><span class="label">Zone code</span><button class="chip" id="zAll" type="button">All</button><button class="chip" id="zNone" type="button">None</button></div>
+        <div class="chips" id="zoneChips"></div>
+        <div class="label">Terrain (average lot slope)</div>
+        <div class="chips" id="terChips"></div>
+        <div class="row">
+          <span class="label">First applied</span>
+          <select id="y0" aria-label="From year"></select><span class="note">to</span><select id="y1" aria-label="To year"></select>
+          <select id="sort" aria-label="Sort list"><option value="recent">Newest first</option><option value="old">Oldest first</option><option value="big">Most buildings</option></select>
+        </div>
+      </div>
+      <div class="list" id="list" role="list"></div>
+    </div>
+    <div class="detail" id="detail" hidden></div>
+  </aside>
+  <main class="mapwrap">
+    <div id="map" role="application" aria-label="Map of project sites"></div>
+    <div class="legend" id="legend"></div>
+    <div class="layers" id="layerBox">
+      <label><input type="checkbox" id="lyZone" checked> Zoning</label>
+      <input type="range" id="zOpacity" min="0" max="80" value="38" aria-label="Zoning opacity">
+      <label><input type="checkbox" id="lyParcel" checked> Lot lines</label>
+      <label><input type="checkbox" id="lyBldg" checked> Building outlines</label>
+      <label><input type="checkbox" id="lyEase"> Recorded easements</label>
+      <label><input type="checkbox" id="lyTrees" checked> Trees on project lots</label>
+      <label><input type="checkbox" id="lyHaz"> Steep-slope hazard areas</label>
+      <span class="note">Lots and buildings from zoom 16, trees from 17</span>
+    </div>
+    <div class="loading" id="loading">Loading zoning and lot layers…</div>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const P = /*__PROJECTS__*/[];
+const B = /*__BASE__*/{};
+const CATS = {"NEW SFR":["New single-family","--c-sfr"],"TOWNHOUSE":["Townhouses","--c-twn"],"ADU":["ADU (attached)","--c-adu"],"DADU":["DADU / backyard cottage","--c-dadu"],"SMALL MULTIFAMILY":["Small multifamily (<10)","--c-mf"]};
+const PHASES = ["Under construction","In review","Waiting on applicant","Completed","Closed (record retired)","Expired / withdrawn"];
+const ETRAKIT = "https://permits.shorelinewa.gov/etrakit/Search/permit.aspx?activityNo=";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const phCls = ph => "ph-" + ph.split(" ")[0];
+// City of Shoreline zoning (official map colors; Campus darkened from black so it reads in both themes)
+const ZONES = {"NR1":["Neighborhood Residential 1",[254,105,26]],"NR2":["Neighborhood Residential 2",[254,216,39]],"NR3":["Neighborhood Residential 3",[248,253,110]],
+  "MUR-35":["Mixed Use Residential (35' height)",[184,155,154]],"MUR-45":["Mixed Use Residential (45' height)",[1,64,49]],"MUR-70":["Mixed Use Residential (70' height)",[3,255,196]],
+  "NB":["Neighborhood Business",[252,225,225]],"CB":["Community Business",[230,64,64]],"MB":["Mixed Business",[223,117,255]],
+  "TC1":["Town Center 1",[204,219,238]],"TC2":["Town Center 2",[0,127,173]],"TC3":["Town Center 3",[163,204,255]],"TC4":["Town Center 4",[227,249,255]],
+  "C":["Campus",[90,90,90]],"CZ":["Contract Zone",[155,161,212]],"PA 3":["Planned Area 3",[178,178,178]]};
+const zcol = z => ZONES[z] ? `rgb(${ZONES[z][1].join(",")})` : "rgb(160,160,160)";
+const zkey = p => p.zone || "none";
+const TERRAIN = ["Flat","Gentle slope","Moderate slope","Steep (hillside)","Very steep","Unknown"];
+const TERHINT = {"Flat":"under 5%","Gentle slope":"5–10%","Moderate slope":"10–15%","Steep (hillside)":"15–40%","Very steep":"over 40%","Unknown":"no elevation data"};
+const tkey = p => p.terrain || "Unknown";
+const COVER = {"Tree canopy":"--tree","Shrub":"--cv-shrub","Grass / lawn":"--cv-grass","Garden / crops":"--cv-grass","Building":"--bldg","Paved / hardscape":"--cv-paved","Bare ground":"--cv-bare","Under construction":"--accent","Water / pool":"--water"};
+const state = {cats:new Set(Object.keys(CATS)), phases:new Set(PHASES), zones:new Set([...Object.keys(ZONES),"none"]), terrain:new Set(TERRAIN), y0:2017, y1:2026, q:"", sort:"recent", sel:null};
+
+// search index
+P.forEach(p => {
+  p._s = [p.address, p.pin, p.cat, p.phase, p.zone||"", p.zone_desc||"", p.terrain||"", ...p.owners, ...p.designers.map(f=>f.name), ...p.gcs.map(f=>f.name),
+          ...p.permits.map(x=>x.no+" "+x.desc), ...Object.entries(p.trades).flatMap(([k,v])=>[k,...v.map(s=>s.name)])].join(" ").toLowerCase();
+});
+
+// ---------- map ----------
+const map = L.map("map", {preferCanvas:true, zoomControl:true, minZoom:12, maxZoom:19, attributionControl:true})
+  .fitBounds([[47.733,-122.394],[47.778,-122.293]]);
+map.attributionControl.setPrefix(false).addAttribution('Streets © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · Zoning, lots, buildings, easements: City of Shoreline GIS · Parcels © King County · Permits: City of Shoreline');
+// drawing order: land/water < zoning < streets < lots < buildings < easements < project lots < sites < highlight
+[["basefill",360],["zoning",370],["lots",410],["bldg",420],["ease",430],["proj",440],["pts",460],["hl",470]].forEach(([n,z]) => { map.createPane(n).style.zIndex = z; });
+const R = n => L.canvas({pane:n, padding:0.3});
+const RB = {basefill:R("basefill"), zoning:R("zoning"), lots:R("lots"), bldg:R("bldg"), ease:R("ease"), proj:R("proj"), pts:R("pts"), hl:R("hl")};
+const base = {water:L.layerGroup().addTo(map), parks:L.layerGroup().addTo(map), edge:L.layerGroup().addTo(map), roads:L.layerGroup().addTo(map), bound:L.layerGroup().addTo(map), labels:L.layerGroup()};
+const ll = c => c.map(([x,y]) => [y,x]);
+const W = {1:[7,5],2:[6,4.2],3:[4.6,3.2],4:[3.2,2]};
+function drawBase(){
+  Object.values(base).forEach(g => g.clearLayers());
+  B.water.forEach(w => L.polygon(ll(w.c), {renderer:RB.basefill, stroke:false, fillColor:css("--water"), fillOpacity:1, interactive:false}).addTo(base.water));
+  B.parks.forEach(w => L.polygon(ll(w.c), {renderer:RB.basefill, stroke:false, fillColor:css("--park"), fillOpacity:1, interactive:false}).addTo(base.parks));
+  const sorted = [...B.roads].sort((a,b)=>b.r-a.r);
+  sorted.forEach(r => L.polyline(ll(r.c), {color:css("--road-edge"), weight:W[r.r][0], interactive:false, lineCap:"round"}).addTo(base.edge));
+  sorted.forEach(r => L.polyline(ll(r.c), {color:r.r<=2?css("--road-major"):css("--road"), weight:W[r.r][1], interactive:false, lineCap:"round"}).addTo(base.roads));
+  B.boundary.forEach(b => L.polyline(ll(b), {color:css("--bound"), weight:1.6, dashArray:"6 5", interactive:false}).addTo(base.bound));
+  // street labels: one per named street, at its longest segment's midpoint
+  const best = {};
+  B.roads.forEach(r => { if(!r.n || r.c.length<2) return; const len=r.c.length; if(!best[r.n] || len>best[r.n].c.length) best[r.n]=r; });
+  Object.values(best).forEach(r => { const m = r.c[Math.floor(r.c.length/2)];
+    L.tooltip({permanent:true, direction:"center", className:"st", interactive:false}).setLatLng([m[1],m[0]]).setContent(esc(r.n)).addTo(base.labels); });
+}
+const parcels = L.layerGroup(), pts = L.layerGroup().addTo(map);
+function catColor(c){ return css(CATS[c][1]); }
+function styleFor(p){
+  const c = catColor(p.cat), ph = p.phase, active = ph==="Under construction";
+  const faded = ph==="Expired / withdrawn" || ph==="Closed (record retired)";
+  return {radius: Math.min(5 + Math.sqrt(p.buildings)*1.6, 12), fillColor:c, fillOpacity: faded?0.35:0.92,
+          color: active?css("--accent"):(ph==="In review"||ph==="Waiting on applicant"?c:css("--panel")), weight: active?3:(ph==="In review"||ph==="Waiting on applicant"?2.5:1.2),
+          dashArray: ph==="Waiting on applicant"?"3 2":null};
+}
+P.forEach(p => {
+  p.m = L.circleMarker([p.lat,p.lng], {...styleFor(p), renderer:RB.pts}).bindTooltip(`<b>${esc(p.address)}</b><br>${esc(CATS[p.cat][0])} · ${esc(p.phase)}${p.zone?` · ${esc(p.zone)}`:""}`, {className:"tip", direction:"top", offset:[0,-6]});
+  p.m.on("click", () => select(p, false));
+  if (p.poly) p.g = L.polygon(ll(p.poly), {renderer:RB.proj, color:catColor(p.cat), weight:2.5, fill:false}).on("click", () => select(p, false));
+});
+function restyle(){
+  drawBase();
+  P.forEach(p => { p.m.setStyle(styleFor(p)); if(p.g) p.g.setStyle({color:catColor(p.cat)}); });
+  ["parcels","buildings","easements"].forEach(n => (LY[n]?.f||[]).forEach(f => f.layer && f.layer.setStyle(LSTYLE[n]())));
+  drawTrees(); drawHaz();
+  if (state.sel) highlight(state.sel);
+  buildLegend(); buildChips();
+}
+function zoomLayers(){
+  const z = map.getZoom();
+  z >= 15 ? map.addLayer(parcels) : map.removeLayer(parcels);
+  z >= 16 ? map.addLayer(base.labels) : map.removeLayer(base.labels);
+  refreshLazy();
+}
+map.on("zoomend", zoomLayers);
+map.on("moveend", () => refreshLazy());
+
+// ---------- city GIS layers (zoning, lots, buildings, easements) ----------
+const LY = {};
+const LG = {zoning:L.layerGroup(), parcels:L.layerGroup(), buildings:L.layerGroup(), easements:L.layerGroup()};
+const MINZ = {parcels:16, buildings:16, easements:15};
+const lyOn = {zoning:true, parcels:true, buildings:true, easements:false};
+const LSTYLE = {
+  parcels:  () => ({renderer:RB.lots, color:css("--lot"), weight:.9, fill:true, fillOpacity:0}),
+  buildings:() => ({renderer:RB.bldg, color:css("--bldg-edge"), weight:.7, fillColor:css("--bldg"), fillOpacity:.9, interactive:false}),
+  easements:() => ({renderer:RB.ease, color:css("--ease"), weight:1.4, dashArray:"4 3", fillColor:css("--ease"), fillOpacity:.14}),
+};
+function decode(r){ let x=r[0], y=r[1]; const out=[[y/1e6,x/1e6]]; for(let i=2;i<r.length;i+=2){ x+=r[i]; y+=r[i+1]; out.push([y/1e6,x/1e6]); } return out; }
+const CELL = 0.004;
+function prep(j){
+  const idx = new Map();
+  j.f.forEach((f,i) => {
+    f.ll = f.r.map(decode); delete f.r;
+    let a=90,b=180,c=-90,d=-180; f.ll.forEach(rg => rg.forEach(([y,x]) => { if(y<a)a=y; if(x<b)b=x; if(y>c)c=y; if(x>d)d=x; }));
+    f.b = [a,b,c,d];
+    for (let gx=Math.floor(b/CELL); gx<=Math.floor(d/CELL); gx++) for (let gy=Math.floor(a/CELL); gy<=Math.floor(c/CELL); gy++) {
+      const k = gx+","+gy; (idx.get(k) || idx.set(k,[]).get(k)).push(i); }
+  });
+  j.idx = idx; return j;
+}
+function inRing(pt, rg){ let ins=false; for(let i=0,j=rg.length-1;i<rg.length;j=i++){ const [yi,xi]=rg[i],[yj,xj]=rg[j];
+  if(((yi>pt[0])!==(yj>pt[0])) && (pt[1] < (xj-xi)*(pt[0]-yi)/(yj-yi)+xi)) ins=!ins; } return ins; }
+function inFeature(pt, f){ if(pt[0]<f.b[0]||pt[0]>f.b[2]||pt[1]<f.b[1]||pt[1]>f.b[3]) return false; let n=0; f.ll.forEach(rg => { if(inRing(pt,rg)) n++; }); return n%2===1; }
+function zoneAt(latlng){ const z = LY.zoning; if(!z) return null; const pt=[latlng.lat,latlng.lng];
+  const f = z.f.find(f => inFeature(pt,f)); return f ? f.a[0] : null; }
+function refreshLazy(){
+  const z = map.getZoom(), bd = map.getBounds().pad(0.25);
+  ["parcels","buildings","easements"].forEach(n => {
+    const L0 = LY[n], g = LG[n]; g.clearLayers();
+    if (!L0 || !lyOn[n] || z < MINZ[n]) { map.removeLayer(g); return; }
+    map.addLayer(g);
+    const seen = new Set();
+    for (let gx=Math.floor(bd.getWest()/CELL); gx<=Math.floor(bd.getEast()/CELL); gx++)
+      for (let gy=Math.floor(bd.getSouth()/CELL); gy<=Math.floor(bd.getNorth()/CELL); gy++)
+        (L0.idx.get(gx+","+gy) || []).forEach(i => {
+          if (seen.has(i)) return; seen.add(i);
+          const f = L0.f[i];
+          if (!f.layer) {
+            f.layer = L.polygon(f.ll, LSTYLE[n]());
+            if (n === "parcels") f.layer.on("click", e => parcelPopup(f, e.latlng));
+            if (n === "easements") f.layer.bindTooltip(esc((f.a[0]||"Easement").toLowerCase().replace(/\b\w/g,c=>c.toUpperCase())), {className:"tip", sticky:true});
+          }
+          g.addLayer(f.layer);
+        });
+  });
+}
+const byPin = new Map(P.map(p => [p.pin, p]));
+function parcelPopup(f, latlng){
+  const [pin, addr, lot] = f.a, zc = zoneAt(latlng), proj = byPin.get(pin);
+  const html = `<b>${esc(addr || "No site address")}</b><br>Parcel <span style="font-family:var(--f-mono)">${esc(pin||"—")}</span>`
+    + (lot ? `<br>Lot ${Number(lot).toLocaleString("en-US")} sq ft` : "")
+    + (zc ? `<br>Zone <span class="zbadge" style="background:${zcol(zc)}">${esc(zc)}</span> ${esc(ZONES[zc]?.[0]||"")}` : "")
+    + (proj ? `<br><a href="#" data-open="${esc(pin)}">Open project site →</a>` : "");
+  L.popup({maxWidth:260}).setLatLng(latlng).setContent(html).openOn(map);
+}
+map.on("popupopen", e => { const a = e.popup.getElement()?.querySelector("[data-open]");
+  if (a) a.addEventListener("click", ev => { ev.preventDefault(); map.closePopup(); select(byPin.get(a.dataset.open), false); }); });
+function drawZoning(){
+  LG.zoning.clearLayers();
+  if (!LY.zoning || !lyOn.zoning) { map.removeLayer(LG.zoning); return; }
+  const op = +document.getElementById("zOpacity").value/100;
+  LY.zoning.f.forEach(f => {
+    if (!state.zones.has(f.a[0] in ZONES ? f.a[0] : "none")) return;
+    if (!f.layer) f.layer = L.polygon(f.ll, {renderer:RB.zoning, weight:.8}).bindTooltip(`<b>${esc(f.a[0])}</b> · ${esc(f.a[1]||ZONES[f.a[0]]?.[0]||"")}`, {className:"tip", sticky:true});
+    f.layer.setStyle({color:zcol(f.a[0]), opacity:Math.min(1,op+.35), fillColor:zcol(f.a[0]), fillOpacity:op});
+    LG.zoning.addLayer(f.layer);
+  });
+  map.addLayer(LG.zoning);
+}
+async function loadLayers(){
+  const names = ["zoning","parcels","buildings","easements"]; let failed = [];
+  try { buildTrees(JSON.parse(document.getElementById("ly-trees").textContent)); } catch(e){ failed.push("trees"); }
+  try { buildHazards(JSON.parse(document.getElementById("ly-slope").textContent)); } catch(e){ failed.push("slope hazards"); }
+  for (const n of names) {
+    await new Promise(res => setTimeout(res, 30));  // let the map paint between layers
+    try { LY[n] = prep(JSON.parse(document.getElementById("ly-" + n).textContent));
+      if (n === "zoning") drawZoning(); else refreshLazy(); }
+    catch(e){ failed.push(n); }
+  }
+  const el = document.getElementById("loading");
+  if (failed.length) el.textContent = `Could not load: ${failed.join(", ")}. Reload the page to try again.`; else el.hidden = true;
+}
+// lidar trees on project lots (King County 2021) and city steep-slope hazard areas
+map.createPane("trees").style.zIndex = 445; map.createPane("haz").style.zIndex = 435;
+const RT = L.canvas({pane:"trees", padding:0.3}), RH = L.canvas({pane:"haz", padding:0.3});
+const treeG = L.layerGroup(), hazG = L.layerGroup(); let treeOn = true, hazOn = false, TREES = {}, HAZ = [];
+function buildTrees(t){ TREES = t; drawTrees(); }
+function drawTrees(){
+  treeG.clearLayers();
+  Object.entries(TREES).forEach(([pin, list]) => list.forEach(([x,y,h]) => {
+    // crown drawn ~ 18% of height as radius (typical Puget Sound conifer/deciduous mix), in meters
+    L.circle([y,x], {renderer:RT, radius:Math.max(1.2, h*0.3048*0.18), color:css("--tree"), weight:1, fillColor:css("--tree"), fillOpacity:.45})
+      .bindTooltip(`Tree · ${Math.round(h)} ft tall<br><span class="note">King County lidar, 2021</span>`, {className:"tip"}).addTo(treeG);
+  }));
+  syncTreeHaz();
+}
+function buildHazards(h){ HAZ = h; drawHaz(); }
+function drawHaz(){
+  hazG.clearLayers();
+  HAZ.forEach(z => L.polygon(z.ll || (z.ll = decode(z.d)), {renderer:RH, color:/Very High/.test(z.r)?css("--haz-hi"):css("--haz-mod"), weight:1, fillOpacity:.22,
+    dashArray:/buffer/i.test(z.f)?"3 3":null}).bindTooltip(`<b>${esc(z.f)}</b><br>Risk: ${esc(z.r)}`, {className:"tip", sticky:true}).addTo(hazG));
+  syncTreeHaz();
+}
+function syncTreeHaz(){
+  (treeOn && map.getZoom() >= 17) ? map.addLayer(treeG) : map.removeLayer(treeG);
+  hazOn ? map.addLayer(hazG) : map.removeLayer(hazG);
+}
+map.on("zoomend", syncTreeHaz);
+document.getElementById("lyTrees").addEventListener("change", e => { treeOn = e.target.checked; syncTreeHaz(); });
+document.getElementById("lyHaz").addEventListener("change", e => { hazOn = e.target.checked; syncTreeHaz(); });
+[["lyZone","zoning"],["lyParcel","parcels"],["lyBldg","buildings"],["lyEase","easements"]].forEach(([id,n]) =>
+  document.getElementById(id).addEventListener("change", e => { lyOn[n] = e.target.checked; n==="zoning" ? drawZoning() : refreshLazy(); }));
+document.getElementById("zOpacity").addEventListener("input", drawZoning);
+
+// ---------- filters ----------
+function visible(p){
+  if (!state.cats.has(p.cat) || !state.phases.has(p.phase) || !state.zones.has(zkey(p)) || !state.terrain.has(tkey(p))) return false;
+  if (p.year && (p.year < state.y0 || p.year > state.y1)) return false;
+  return !state.q || state.q.split(/\s+/).every(t => p._s.includes(t));
+}
+function counts(key, list){ const c={}; list.forEach(p => c[p[key]]=(c[p[key]]||0)+1); return c; }
+function buildChips(){
+  const base = P.filter(p => (p.year>=state.y0 && p.year<=state.y1) && state.terrain.has(tkey(p)) && (!state.q || state.q.split(/\s+/).every(t=>p._s.includes(t))));
+  const tbase = P.filter(p => (p.year>=state.y0 && p.year<=state.y1) && state.cats.has(p.cat) && state.phases.has(p.phase) && state.zones.has(zkey(p)) && (!state.q || state.q.split(/\s+/).every(t=>p._s.includes(t))));
+  const tc = {}; tbase.forEach(p => tc[tkey(p)] = (tc[tkey(p)]||0)+1);
+  document.getElementById("terChips").innerHTML = TERRAIN.filter(k => k!=="Unknown" || tc[k]).map(k =>
+    `<button class="chip" data-ter="${esc(k)}" aria-pressed="${state.terrain.has(k)}" title="${esc(TERHINT[k])}">${esc(k)} <span class="n">${tc[k]||0}</span></button>`).join("");
+  const cc = counts("cat", base.filter(p=>state.phases.has(p.phase)&&state.zones.has(zkey(p)))), pc = counts("phase", base.filter(p=>state.cats.has(p.cat)&&state.zones.has(zkey(p))));
+  const zc = {}; base.filter(p=>state.cats.has(p.cat)&&state.phases.has(p.phase)).forEach(p => zc[zkey(p)]=(zc[zkey(p)]||0)+1);
+  const zorder = Object.keys(ZONES).sort((a,b)=>(zc[b]||0)-(zc[a]||0));
+  document.getElementById("zoneChips").innerHTML = [...zorder, ...(zc.none?["none"]:[])].map(k =>
+    `<button class="chip zchip" data-zone="${esc(k)}" aria-pressed="${state.zones.has(k)}" title="${esc(k==="none"?"Outside a mapped zone":ZONES[k][0])}"><span class="dot" style="background:${k==="none"?"transparent;border:1px dashed var(--muted)":zcol(k)}"></span>${esc(k==="none"?"No zone":k)} <span class="n">${zc[k]||0}</span></button>`).join("");
+  document.getElementById("catChips").innerHTML = Object.entries(CATS).map(([k,[lab,v]]) =>
+    `<button class="chip" data-cat="${k}" aria-pressed="${state.cats.has(k)}"><span class="dot" style="background:var(${v})"></span>${esc(lab)} <span class="n">${cc[k]||0}</span></button>`).join("");
+  document.getElementById("phChips").innerHTML = PHASES.map(k =>
+    `<button class="chip ${phCls(k)}" data-ph="${esc(k)}" aria-pressed="${state.phases.has(k)}"><span class="dot" style="background:currentColor"></span><span style="color:var(--ink)">${esc(k)}</span> <span class="n">${pc[k]||0}</span></button>`).join("");
+}
+document.getElementById("catChips").addEventListener("click", e => { const b=e.target.closest("[data-cat]"); if(!b) return;
+  const k=b.dataset.cat; state.cats.has(k)?state.cats.delete(k):state.cats.add(k); render(); });
+document.getElementById("phChips").addEventListener("click", e => { const b=e.target.closest("[data-ph]"); if(!b) return;
+  const k=b.dataset.ph; state.phases.has(k)?state.phases.delete(k):state.phases.add(k); render(); });
+document.getElementById("zoneChips").addEventListener("click", e => { const b=e.target.closest("[data-zone]"); if(!b) return;
+  const k=b.dataset.zone; state.zones.has(k)?state.zones.delete(k):state.zones.add(k); render(); drawZoning(); });
+document.getElementById("terChips").addEventListener("click", e => { const b=e.target.closest("[data-ter]"); if(!b) return;
+  const k=b.dataset.ter; state.terrain.has(k)?state.terrain.delete(k):state.terrain.add(k); render(); });
+document.getElementById("zAll").onclick = () => { state.zones = new Set([...Object.keys(ZONES),"none"]); render(); drawZoning(); };
+document.getElementById("zNone").onclick = () => { state.zones = new Set(); render(); drawZoning(); };
+const y0=document.getElementById("y0"), y1=document.getElementById("y1");
+for (let y=2017;y<=2026;y++){ y0.add(new Option(y,y)); y1.add(new Option(y,y)); }
+y0.value=2017; y1.value=2026;
+y0.onchange = () => { state.y0=+y0.value; if(state.y0>state.y1){state.y1=state.y0;y1.value=state.y0;} render(); };
+y1.onchange = () => { state.y1=+y1.value; if(state.y1<state.y0){state.y0=state.y1;y0.value=state.y1;} render(); };
+document.getElementById("sort").onchange = e => { state.sort=e.target.value; render(); };
+let qt; document.getElementById("q").addEventListener("input", e => { clearTimeout(qt); qt=setTimeout(()=>{ state.q=e.target.value.trim().toLowerCase(); render(); },150); });
+
+function render(){
+  const vis = P.filter(visible);
+  pts.clearLayers(); parcels.clearLayers();
+  vis.forEach(p => { pts.addLayer(p.m); if(p.g) parcels.addLayer(p.g); });
+  const n = x => x.toLocaleString("en-US");
+  document.getElementById("sSites").textContent = n(vis.length);
+  document.getElementById("sBld").textContent = n(vis.reduce((a,p)=>a+p.buildings,0));
+  document.getElementById("sUnits").textContent = n(vis.reduce((a,p)=>a+(p.units||0),0));
+  document.getElementById("sActive").textContent = n(vis.filter(p=>p.phase==="Under construction").length);
+  const s = {recent:(a,b)=>(b.first_applied||"").localeCompare(a.first_applied||""), old:(a,b)=>(a.first_applied||"").localeCompare(b.first_applied||""), big:(a,b)=>b.buildings-a.buildings}[state.sort];
+  document.getElementById("list").innerHTML = vis.length ? [...vis].sort(s).map(p => {
+    const gc = p.gcs[0]?.name || p.designers[0]?.name || "—";
+    return `<button class="item" role="listitem" data-pin="${p.pin}"><span class="dot" style="background:var(${CATS[p.cat][1]})"></span>
+      <span><span class="addr">${esc(p.address)}</span><br><span class="sub">${esc(CATS[p.cat][0])}${p.buildings>1?` · ${p.buildings} bldgs`:""} · ${esc(gc)}</span><br><span class="pill ${phCls(p.phase)}">${esc(p.phase)}</span></span>
+      <span class="yr">${p.year||""}</span></button>`; }).join("")
+    : `<p class="note" style="padding:16px">No sites match these filters. Clear the search or turn a type or status back on.</p>`;
+  buildChips();
+}
+document.getElementById("list").addEventListener("click", e => { const b=e.target.closest("[data-pin]"); if(b) select(P.find(p=>p.pin===b.dataset.pin), true); });
+
+// ---------- detail ----------
+let hl;
+function highlight(p){
+  if (hl) map.removeLayer(hl);
+  hl = p.poly ? L.polygon(ll(p.poly), {renderer:RB.hl, color:css("--accent"), weight:3, fill:false, interactive:false}).addTo(map)
+              : L.circleMarker([p.lat,p.lng], {renderer:RB.hl, radius:16, color:css("--accent"), weight:3, fill:false, interactive:false}).addTo(map);
+}
+function firmHTML(f, role){
+  const bits = [];
+  if (f.score) bits.push(`<span class="score">Score ${Math.round(f.score)} · #${f.rank} ${role}</span>`);
+  else bits.push(`<span class="note">Not scored (fewer than 2 projects)</span>`);
+  const ln = [];
+  if (f.projects) ln.push(`${f.projects} Shoreline project${f.projects>1?"s":""}`);
+  if (f.li_status) ln.push(`L&I ${esc(f.li_status.toLowerCase())}${f.li_license?" · "+esc(f.li_license):""}`);
+  if (f.li_phone) ln.push(`<span style="user-select:all">${esc(f.li_phone)}</span>`);
+  if (f.g_rating) ln.push(`Google ${esc(f.g_rating)}★ (${esc(String(f.g_reviews||"").replace(/\.0$/,""))})`);
+  if (f.bbb_rating) ln.push(`BBB ${esc(f.bbb_rating)}`);
+  if (f.houzz_rating) ln.push(`Houzz ${esc(f.houzz_rating)}★`);
+  const web = f.g_website ? ` · <a href="${esc(f.g_website)}" target="_blank" rel="noopener">website</a>` : "";
+  return `<div class="firm"><span class="nm">${esc(f.name)}</span>${bits.join("")}<span class="ln">${ln.join(" · ")}${web}</span></div>`;
+}
+function select(p, fly){
+  state.sel = p; highlight(p);
+  if (fly) map.flyTo([p.lat,p.lng], Math.max(map.getZoom(),18), {duration: matchMedia("(prefers-reduced-motion: reduce)").matches?0:.6});
+  const fmt = d => d || "—";
+  const first = p.permits[0], lastFinal = p.permits.map(x=>x.finaled).filter(Boolean).sort().pop();
+  const days = p.permits.map(x=>x.days).filter(x=>x!=null); const md = days.length ? days.sort((a,b)=>a-b)[Math.floor(days.length/2)] : null;
+  const trades = Object.entries(p.trades);
+  const sv = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lng}`;
+  const gm = `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
+  const d = document.getElementById("detail");
+  d.innerHTML = `
+    <button class="back" id="back">← All sites</button>
+    <div class="sec">
+      <h2>${esc(p.address)}</h2>
+      <div class="meta"><span class="pill ${phCls(p.phase)}">${esc(p.phase)}</span>
+        <span><span class="dot" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:var(${CATS[p.cat][1]})"></span> ${esc(p.cats.map(c=>CATS[c][0]).join(" + "))}</span>
+        <span>Parcel <span class="mono" style="font-family:var(--f-mono)">${esc(p.pin)}</span></span></div>
+    </div>
+    <div class="kv">
+      <div><b>${p.buildings}</b><span>Building permits</span></div>
+      <div><b>${p.units ?? "—"}</b><span>Units (from description)</span></div>
+      <div><b>${md ?? "—"}</b><span>Median days to issue</span></div>
+      <div><b>${p.resub}</b><span>Plan resubmittals</span></div>
+      <div><b>${p.insp}</b><span>Inspections</span></div>
+      <div><b>${p.insp ? Math.round(100*p.fail/p.insp)+"%" : "—"}</b><span>Inspections failed</span></div>
+    </div>
+    <div class="sec"><h3>Site</h3><dl class="site">
+      <dt>Zone</dt><dd>${p.zone ? `<span class="zbadge" style="background:${zcol(p.zone)}">${esc(p.zone)}</span> ${esc(p.zone_desc || ZONES[p.zone]?.[0] || "")}${p.zones_all ? `<br><span class="note">Lot also falls in ${esc(p.zones_all.filter(z=>z!==p.zone).join(", "))}</span>` : ""}` : '<span class="note">Not inside a mapped zone (right-of-way edge)</span>'}</dd>
+      <dt>Lot size</dt><dd>${p.lot_sqft ? `${p.lot_sqft.toLocaleString("en-US")} sq ft · ${(p.lot_sqft/43560).toFixed(2)} ac` : "—"}${p.unit_lot_pin ? ` <span class="note">(unit lot ${esc(p.unit_lot_pin)})</span>` : ""}</dd>
+      <dt>Structures on lot</dt><dd>${p.bldg_count != null ? `${p.bldg_count} mapped outline${p.bldg_count===1?"":"s"}` : "—"}</dd>
+      <dt>Building footprint</dt><dd>${p.footprint_sqft ? `${p.footprint_sqft.toLocaleString("en-US")} sq ft` : "—"}</dd>
+      <dt>Lot coverage</dt><dd>${p.coverage_pct != null ? `${p.coverage_pct}%` : "—"}</dd>
+      <dt>Recorded easements</dt><dd>${p.easements ? Object.entries(p.easements).map(([k,v]) => `${esc(k.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()))}${v>1?` ×${v}`:""}`).join("<br>") : "None mapped on this lot"}</dd>
+    </dl><p class="note">Building outlines come from the City of Shoreline GIS and can lag the newest construction. Zoom to 16+ to see lot lines and footprints.</p></div>
+    <div class="sec"><h3>Terrain</h3>${p.terrain ? `<dl class="site">
+      <dt>Land</dt><dd><b>${esc(p.terrain)}</b> · ${p.slope_pct}% average slope</dd>
+      <dt>Elevation</dt><dd>${p.elev_min_ft}–${p.elev_max_ft} ft · ${p.relief_ft} ft drop across the lot</dd>
+      <dt>Falls toward</dt><dd>${esc(p.downhill)} (downhill side)</dd>
+      <dt>Slope hazard</dt><dd>${p.slope_hazard ? p.slope_hazard.map(esc).join("<br>") : "None mapped by the city on this lot"}</dd>
+    </dl><p class="note">Slope is a best-fit plane through ${p.samples} USGS 3DEP 1 m lidar elevation points inside the lot. Flat &lt;5%, gentle 5–10%, moderate 10–15%, steep 15–40%.</p>`
+      : '<span class="note">No elevation data for this lot.</span>'}</div>
+    <div class="sec"><h3>Vegetation &amp; trees</h3>${p.cover ? `
+      <div class="coverbar" role="img" aria-label="Land cover on the lot">${Object.entries(p.cover).map(([k,v]) => `<span style="width:${v}%;background:var(${COVER[k]||"--cv-paved"})" title="${esc(k)} ${v}%"></span>`).join("")}</div>
+      <div class="coverlegend">${Object.entries(p.cover).map(([k,v]) => `<span><i style="background:var(${COVER[k]||"--cv-paved"})"></i>${esc(k)} ${v}%</span>`).join("")}</div>` : ""}
+      <dl class="site">
+      <dt>Vegetated</dt><dd>${p.veg_pct != null ? `${p.veg_pct}% of lot (tree canopy ${p.canopy_pct}%)` : "—"}</dd>
+      <dt>Trees on lot</dt><dd>${p.tree_count != null ? (p.tree_count ? `${p.tree_count} detected · tallest ${p.tree_max_ft} ft · median ${p.tree_med_ft} ft` : "None detected") : "—"}</dd>
+      ${p.tree_count ? `<dt>By height</dt><dd>${p.trees_tall} over 50 ft · ${p.trees_mid} at 25–50 ft · ${p.trees_small} under 25 ft</dd>` : ""}
+    </dl><p class="note">Trees: King County 2021 lidar tree points (zoom 17+ to see each crown). Land cover: King County 2023 aerial classification. Both may predate current construction. Tall trees can trigger Shoreline's significant-tree rules; confirm with an arborist survey.</p></div>
+    <div class="sec"><h3>Timeline</h3>
+      <div class="meta"><span>Applied <b style="color:var(--ink)">${fmt(first.applied)}</b></span><span>First issued <b style="color:var(--ink)">${fmt(p.permits.map(x=>x.issued).filter(Boolean).sort()[0])}</b></span><span>Last finaled <b style="color:var(--ink)">${fmt(lastFinal)}</b></span></div></div>
+    <div class="sec"><h3>Designer / applicant</h3>${p.designers.map(f=>firmHTML(f,"designer")).join("") || '<span class="note">Not listed</span>'}</div>
+    <div class="sec"><h3>GC / builder</h3>${p.gcs.map(f=>firmHTML(f,"GC")).join("") || '<span class="note">Not listed (often owner-builder)</span>'}</div>
+    ${p.owners.length ? `<div class="sec"><h3>Owner of record (entity)</h3><div>${esc(p.owners.join(" · "))}</div></div>` : ""}
+    <div class="sec"><h3>Trades on this site</h3>${trades.length ? trades.map(([k,v]) => `<div class="trade"><b>${esc(k)}:</b> ${v.map(s => s.utility?`<span class="util">${esc(s.name)} (utility)</span>`:esc(s.name)+(s.permits>1?` ×${s.permits}`:"")).join(", ")}</div>`).join("") : '<span class="note">No trade permits found on this parcel in the project window.</span>'}</div>
+    <div class="sec"><h3>Building permits</h3><div class="tablewrap"><table>
+      <tr><th>Permit</th><th>Work</th><th>Status</th><th>Applied</th><th>Issued</th><th>Finaled</th><th>Resub.</th></tr>
+      ${p.permits.map(x => `<tr><td><a class="mono" href="${ETRAKIT}${encodeURIComponent(x.no)}" target="_blank" rel="noopener">${esc(x.no)}</a></td><td>${esc(x.desc)}</td><td><span class="${phCls(x.phase)}">${esc(x.status)}</span></td><td>${fmt(x.applied)}</td><td>${fmt(x.issued)}</td><td>${fmt(x.finaled)}</td><td>${x.resub}</td></tr>`).join("")}
+    </table></div></div>
+    <div class="sec"><h3>Open in</h3><div class="links">
+      <a href="${gm}" target="_blank" rel="noopener">Google Maps</a>
+      <a href="${sv}" target="_blank" rel="noopener">Street View</a>
+      <a href="https://blue.kingcounty.com/Assessor/eRealProperty/Detail.aspx?ParcelNbr=${esc(p.pin)}" target="_blank" rel="noopener">King County parcel</a>
+      <a href="${ETRAKIT}${encodeURIComponent(first.no)}" target="_blank" rel="noopener">eTRAKiT permit</a></div>
+      <p class="note">Location: ${esc(p.loc)}${p.poly ? "" : " — parcel was later split, so the pin marks the street address."}</p></div>`;
+  document.getElementById("listView").style.display = "none"; d.hidden = false; d.scrollTop = 0;
+  document.getElementById("back").onclick = closeDetail;
+}
+function closeDetail(){
+  state.sel = null; if (hl) { map.removeLayer(hl); hl = null; }
+  document.getElementById("detail").hidden = true; document.getElementById("listView").style.display = "contents";
+}
+document.addEventListener("keydown", e => { if (e.key==="Escape" && state.sel) closeDetail(); });
+
+function buildLegend(){
+  document.getElementById("legend").innerHTML = Object.values(CATS).map(([l,v]) => `<div><i style="background:var(${v})"></i>${esc(l)}</div>`).join("")
+    + `<div><i class="ring"></i>Under construction</div><div><i style="background:var(--bldg);border-radius:2px"></i>Building outline</div><div><i style="background:var(--tree);opacity:.7"></i>Tree (lidar)</div><div class="note">Zone colors: see Zone code filter</div>`;
+}
+drawBase(); buildLegend(); render(); zoomLayers(); loadLayers();
+const mq = matchMedia("(prefers-color-scheme: dark)"); mq.addEventListener?.("change", restyle);
+new MutationObserver(restyle).observe(document.documentElement, {attributes:true, attributeFilter:["data-theme"]});
+</script>

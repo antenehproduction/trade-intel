@@ -1,0 +1,32 @@
+# Trade Intel — configuration
+jurisdiction: shoreline
+etrakit_base: https://permits.shorelinewa.gov/etrakit
+years: [2016, 2026]            # inclusive; permit numbers carry a 2-digit year (TWN19-1937)
+permit_prefixes:
+  SFR: single_family          # includes remodels; filtered to ground-up by description
+  TWN: townhouse              # one permit per townhouse building
+  MFR: multi_family           # filtered to NEW CONSTRUCTION, < max_units
+max_units: 9                  # "less than 10 unit development"
+trade_prefixes:               # pulled per project parcel to find subs
+  MOP: mechanical_plumbing
+  FIR: fire_sprinkler
+  WWU: side_sewer
+  ROW: right_of_way_civil
+  ELE: electrical             # Shoreline may not issue; L&I electrical permits cover most
+classify:
+  ground_up_sfr: ["NEW SFR", "NEW SINGLE FAMILY", "NEW SINGLE-FAMILY", "NEW RESIDENCE", "NEW HOME", "NEW 2-STORY", "NEW 3-STORY", "NEW CONSTRUCTION"]
+  adu: ["ADU", "ACCESSORY DWELLING"]
+  dadu: ["DADU", "DETACHED ACCESSORY DWELLING", "DETACHED ADU", "BACKYARD COTTAGE"]
+  exclude: ["ADDITION", "REMODEL", "ALTERATION", "REPAIR", "DECK", "GARAGE ONLY", "DEMO ONLY", "REROOF"]
+status:
+  completed: ["FINALED", "ARCHIVED", "CO ISSUED", "CLOSED"]
+  failed: ["EXPIRED", "VOID", "WITHDRAWN", "CANCELLED", "DENIED"]
+  stalled: ["WAITING CUST INFO"]
+rate_limit_seconds: 1.0       # be polite to the city server
+scoring_weights:              # 0-100 qualification score; see score.py
+  completed_projects: 30
+  low_resubmittals: 25
+  speed_to_issue: 15
+  inspection_pass: 15
+  recency: 10
+  license_good_standing: 5

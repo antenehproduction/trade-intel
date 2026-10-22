@@ -1,0 +1,202 @@
+# King County expansion
+
+Countywide layer on top of the Shoreline pipeline. Run every command from the `trade-intel` folder.
+
+| Step | Command | Output (data/kc/) |
+|---|---|---|
+| 1. Download Assessor extracts (monthly) | see below | `data/kc_assessor/csv/` |
+| 2. Countywide new homes 2017+ | `python kc/kc_assessor.py` | `kc_newbuild.csv`, `kc_permits_new.csv`, `kc_builders.csv`, `kc_jurisdictions.csv` |
+| 3. City permit feeds | `python kc/kc_cities.py [seattle] [bellevue]` | `city_projects_*.csv`, `city_trades_*.csv` |
+| 4. Merge + score | `python kc/kc_build.py` | `kc_builders_scored.csv`, `kc_trades_scored.csv`, `kc_coverage.csv`, `King_County_Trade_Intel_2017-2026.xlsx` |
+| Site lookup (any address) | `python kc/kc_site.py "123 Main St, Kent, WA" --radius-mi 0.75` | `sites/<address>.json`, `sites/<address>_comps.csv` |
+
+Shoreline's eTRAKiT data (`data/permits.csv`, `data/trade_permits.csv`, `data/map_projects.json`) is merged automatically in step 4.
+
+## Assessor download
+
+Files come from `https://aqua.kingcounty.gov/extranet/assessor/`: `Permit.zip`, `Parcel.zip`, `Residential%20Building.zip`,
+`Real%20Property%20Sales.zip`, `Lookup.zip` (about 240 MB zipped, 1.4 GB unzipped; keep `data/kc_assessor/` out of git).
+The download is governed by RCW 42.56.070(9): lists of individuals may not be used for commercial purposes. The scripts
+keep only business entities (LLC, Inc, builders) as sellers/contractors and never write individual owner or buyer names.
+
+## Coverage tiers
+
+- **A** (permit-level dates, review cycles, contractors, trade subs): Seattle, Bellevue, Shoreline.
+- **B** (partial open data): SeaTac, Mercer Island (recent records only; adapters not written yet).
+- **C** (Assessor only): every other city and unincorporated King County. New homes, permit numbers and dates,
+  sale prices and the builder entity that sold each home are known; general contractor and trade subs are not.
+
+## How builders are identified
+
+The Assessor permit file rarely names contractors. For each home built 2017+, the first sale to a non-entity buyer is
+found in the sales file; when the seller is a company, that company is recorded as the builder/developer. Common
+affiliates are merged (for example SSHI LLC = D.R. Horton, KBHPNW = KB Home). Builders with 3+ homes get a 0-100 score:
+volume 25, share of homes sold in the last 3 years 20, permit-to-sale speed 20, sale $/sf vs the same city and product 20,
+number of cities 15.
+
+## Grading and the map (added)
+
+| Step | Command | Output |
+|---|---|---|
+| 5. Lot outlines + slope | `python kc/kc_geo.py` (resumable, ~45 min) | `data/kc/kc_geo.json` |
+| 6. L&I license check | `python kc/kc_li.py` | `data/kc/li_contractors.csv`, `kc_li_match.csv` |
+| 7. Grade projects + firms | `python kc/kc_grade.py` | `kc_projects.csv`, `kc_firms_graded.csv`, workbook |
+| 8. County basemap (once) | `python kc/kc_basemap.py` | `data/kc/kc_base.json` |
+| 9. Map page | `python kc/kc_make_template.py` then `python kc/kc_assemble_map.py <dir with kc_map_template.html> <leaflet.min.css>` | `shoreline-build-map.html` |
+
+Grades use config.yaml scoring_weights (same as Shoreline). Metrics a jurisdiction does not publish are dropped and
+their weight is spread over the remaining ones; `metrics_used` lists what each grade is based on. A >= 85, B 70-84,
+C 55-69, D 40-54, F < 40; firms with fewer than 2 projects are not graded.
+
+## Property cards (added)
+
+| Step | Command | Output |
+|---|---|---|
+| 10. Per-parcel records | `python kc/kc_details.py` (needs `EXTR_RPAcct_NoName.csv` from Real Property Account.zip) | `data/kc/details/` |
+| 11. Pack for publishing | `python kc/kc_pack_details.py` | `data/kc/details_packed/` (publish as `d/` next to the page) |
+| 12. Template | `python kc/kc_make_template.py && python kc/kc_template_propcard.py` | `kc_map_template.html` with cards + exact-address search |
+
+Cards cover every project parcel countywide plus every Shoreline parcel (about 59,000). Sales show prices and deed type
+only; buyer and seller names are never written.
+
+## Comparable sales (1-to-1) and saved homes
+
+- `python kc/kc_comps.py` builds `comps.json` from every arm's-length residential sale since 2023-10 (warranty deed,
+  sale reason none, single parcel, $100k+). Each comp carries product type (detached / townhome / duplex-to-4-plex /
+  house + ADU), living area, lot, year built, stories, grade, beds and baths. Cards match the same product type first,
+  then living area ±20%, lot ±35% (houses), built within 10 years, same story count, grade ±1, 1 mile, 24 months;
+  the search widens in two steps only when fewer than 3 comps qualify.
+- After `kc_assemble_map.py`, run `python kc/kc_apply_patch.py <page.html>` to keep the "Saved homes (Zillow)" layer
+  that was added in another session.
+
+## Drive for dollars (screenshot album)
+
+Screenshots (Google Maps circles, handwritten numbers, Zillow/Redfin cards, Assessor pages) are downloaded to
+`data/drive_for_dollars/img/` and read into a log, one line per screenshot: `NNN|KIND|address or location|note`
+(KIND: LISTING, ADDRESS, SIGN, PIN, LEGAL, HAND, CIRCLE, AREA, DOT, NAV, DUP, SKIP).
+
+| Step | Command | Output |
+|---|---|---|
+| 13. Resolve to parcels | `python kc/kc_d4d.py <d4d_notes.txt>` | `data/drive_for_dollars/d4d_sites.json` |
+| 14. Property cards for them | re-run steps 10–11 (`kc_details.py` picks up the drive-for-dollars PINs) | `d/` cells |
+| 15. Package | `python kc/kc_d4d_publish.py <artifact dir>` | `d/d4d.json`, `d4d/NNN.jpg`, workbook sheet "Drive for dollars", `d4d_sites.csv` |
+| 16. Map layer | `python kc/kc_apply_patch.py <page.html> kc/d4d_patch.json` (after `fav_patch.json`; regenerate with `kc_d4d_patch.py`) | "Drive for dollars" box, layer and list |
+
+- Explicit addresses and PINs go through `KingCo_ParcelAddress_locator` (returns the PIN). A match must contain every
+  token of the typed street (number, direction, name, type) and be in the same or a neighbouring city, so "S 120th" never
+  lands on "N 120th" and "1st Ave NE, Shoreline" never lands in Duvall.
+- Partly legible handwriting is tried as an address and kept only on a 95+ parcel match: status "likely".
+- Circled lots without an address become review pins at the nearest intersection, with the screenshot attached.
+- Category (first that applies): Vacant land (no building, improvements < $25k) → Teardown / rebuild (land ≥ 80% of
+  assessed value, improvements < $100k, or pre-1950 grade ≤ 6 under 1,300 sf) → Lot split / middle housing (residential
+  zoning, house before 1990, lot ≥ 9,000 sf or ≥ 6,000 sf in multifamily zoning) → Fixer / value-add (Poor/Fair condition,
+  2–4 units, apartments, commercial zoning, or pre-1965 grade ≤ 7). Other categories that also fit are listed.
+- Assessor-page screenshots (PIN / LEGAL) are never published because they show owner names.
+
+## Every King County parcel + plain-language search
+
+| Step | Command | Output |
+|---|---|---|
+| 17. All parcels (address, ZIP, city, outline) | `python kc/kc_county_parcels.py` (resumable, ~10 min, 637k parcels) | `data/kc/county_parcels/` |
+| 18. Cards + search index for all of them | `python kc/kc_county_details.py` (~30 min, staged on disk so memory stays low) | `data/kc/county_out/c/` (cards, 0.08° cells, gzip as base64 text) and `x/` (index) |
+| 19. Map layer | `python kc/kc_county_patch.py <page>` then `python kc/kc_apply_patch.py <page> kc/county_patch.json` (after the fav and d4d patches) | countywide cards, lot lines, address search, "Find properties" |
+
+Publish `county_out/c/` as `c/` and `county_out/x/` as `x/` next to the page. Each `.gz.txt` file is gzip stored as base64
+text, because the artifact host serves only web file types (no `.gz`); the page decodes and unzips it. One publish sends at
+most 64 MB and a version holds at most 512 files, so publish in batches. Declare the artifact capabilities `sample` (Ask
+Claude) and `downloads` (CSV). These replace the old `d/<cell>.json` files; `d/d4d.json` stays.
+
+- **Property cards** now exist for every parcel: facts, all buildings, every recorded sale (no names), permits, assessed
+  value, site/hazard flags and 1-to-1 comps. Lot lines are clickable everywhere from zoom 16.
+- **Address search** checks all 637k addresses (loaded once, ~25 MB).
+- **Find properties** reads plain words into filters, for example "teardowns in Burien under $600k on 7,000+ sf lots",
+  "lot split candidates zoned R-6 in Kent", "duplexes in poor condition in Seattle", "long-term owners near 15308 5th Ave NE".
+  Understood: category (vacant, teardown, lot split, fixer: same rules as drive for dollars), property type, city, ZIP,
+  zoning code, street, near an address / within N miles, lot and house size, acres, year built, beds, baths, units, grade,
+  condition, assessed / land / improvement value, land share, last sale date and price, owned since, view, waterfront,
+  slope, wetland, power lines, in map view, sort and top N. Each understood filter is a removable chip; words the reader
+  did not use are listed, and "Ask Claude to read it" turns the wording into the same filters with the viewer's Claude.
+  Public and tax-exempt parcels are left out unless asked for. Results go on the map (up to 4,000), in a list (300) and
+  in a CSV of every match.
+
+## Draw an area, my deals and not interested
+
+| Step | Command | Output |
+|---|---|---|
+| 20. Map tools | `python kc/kc_deals_patch.py <page>` then `python kc/kc_apply_patch.py <page> kc/deals_patch.json` (after the county patch) | draw area, deals, not-interested list |
+
+Declare the capabilities `sample`, `downloads`, `db` and `user`.
+
+- **Draw area** (map, top left): drag to outline a shape. Every search is limited to the drawn shapes until the
+  "Inside drawn area" chip or "Clear area" removes them. Draw again to add another shape.
+- **Picking never zooms.** A result, marker, saved home or address opens its card and the map only pans if the parcel
+  is off screen. The zoom changes only when you scroll or press a "Zoom to…" button.
+- **Save as deal** on every property card: deal grade A–D, strategy tags (BRRRR, fix & flip, buy & hold, house hack,
+  new build, teardown, lot split, middle housing, ADU, assemblage, seller financing, subject-to, no money down, lease
+  option, wholesale; tags suggested from the county data are pre-ticked) and a note.
+- **Not interested** on every card and as ✕ on each search result, with an optional reason. These parcels are left out
+  of every search unless it says "including rejected".
+- **My deals & not interested** box: filter by grade and tag, open, restore, CSV, "Show as search".
+- **Search words:** "my saved deals", "grade A or B", strategy words (on saved deals), "rejected". Seller financing,
+  subject-to and no-money-down words without "saved" mean long-term owners (no sale in 20 years).
+- **Storage:** private to each viewer, in the artifact's database under `data/users/<id>/` (16 bucket documents). Outside
+  claude.ai the lists fall back to the browser's storage.
+
+## Folding cards
+
+| Step | Command | Output |
+|---|---|---|
+| 21. Sidebar cards | `python kc/kc_cards_patch.py <page>` then `python kc/kc_apply_patch.py <page> kc/cards_patch.json` (after the deals patch) | folding cards + Cards chips |
+
+The sidebar boxes are now cards: Find properties, My deals, Saved homes, Drive for dollars and Build-site filters (the
+jurisdiction, grade, type, status, zone, terrain and year filters, moved into their own card).
+- **Fold:** click a card's title to open or close it. All cards start closed. "Open all / Close all" folds every
+  card that is shown.
+- **Show or hide:** the **Cards** chips at the top hide or show each card, and **All cards** switches them all.
+- A search opens Find properties.
+- These choices are remembered in the browser.
+
+## Everything on the map stays clickable
+
+| Step | Command | Output |
+|---|---|---|
+| 22. Click fixes | `python kc/kc_clicks_patch.py <page>` then `python kc/kc_apply_patch.py <page> kc/clicks_patch.json` (after the cards patch) | clickable layers + overlap picker |
+
+- **Layer stacking:** the map draws its layers on stacked canvases. The orange selection ring used to sit on top and
+  swallow clicks, so after the first selection no build-site dot (for example a "Completed" site) could be picked.
+  - A click that misses one canvas now passes to the canvas underneath.
+  - The ring never takes clicks.
+  - Find results draw above Zillow and drive-for-dollars markers.
+- **Overlap picker:** a click where several things overlap opens a small list ("3 here · pick one"), so every result,
+  site, saved home and spot can be opened at any zoom. The check uses each marker's full drawn shape and each dot's
+  radius.
+- **Card race:** a card that finishes loading after you opened another property no longer draws into the new card.
+
+## Site-fit search (north Seattle + Shoreline ZIPs)
+
+| Step | Command | Output |
+|---|---|---|
+| 23. Building outlines + stops | `python kc/kc_osm_fetch.py [ZIP ...]` (OpenStreetMap Overpass; resumable; rotates public mirrors and splits dense tiles that time out) | `data/kc/osm/` |
+| 24. Site-fit facts | `python kc/kc_site_fit.py [ZIP ...]` (~10 min for 108k parcels) | `data/kc/county_out/s/` → publish as `s/` |
+| 25. Map | `python kc/kc_fit_patch.py <page>` then `python kc/kc_apply_patch.py <page> kc/fit_patch.json` (after the clicks patch) | site-fit filters, ZIP outlines |
+
+Defaults to 13 ZIPs: 98155 98133 98177 98125 98117 98103 98105 98195 98112 98102 98109 98119 98199.
+
+New filters, each understood in plain words:
+- Lot coverage at most N%.
+- House position with an open strip, ranked: to one side, else at the back, else at the front.
+- Corner lot.
+- Alley.
+- At least N ft from school property.
+- Near transit: within ¼ mi of a bus stop or ½ mi of a Link station.
+- Flat: no Assessor topography, steep-slope or landslide flag.
+- Condition, applied only if a house exists: poor to good, and not built in the last 10 years.
+- Lot-split potential: lots at least twice the zone's minimum (NR1 9,600 / NR2 7,200 / NR3 5,000 sf) sort first.
+
+Searches with ZIP codes draw the ZIP outlines. Cards and the CSV show the site-fit facts. Tree cover is not available yet.
+
+How the facts are made:
+- Rights of way are the gaps between parcels. A gap of 28 ft or less is an alley; 28–98 ft is a street.
+- A corner lot has street frontage on two sides at 45–135°.
+- Coverage and house position use OpenStreetMap outlines. Without an outline, coverage falls back to the Assessor's first
+  floor + attached garage, marked as an estimate.

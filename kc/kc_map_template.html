@@ -1,0 +1,867 @@
+<meta charset="utf-8">
+<title>King County Build Map</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/*__LEAFLET_CSS__*/
+/* Layout: one-screen tool. Left rail = filters + site list (swaps to site detail); right = vector site-plan map. Stacks on phones. */
+:root{
+  --bg:#eceeec; --panel:#f8f9f8; --ink:#1c2321; --muted:#5d6763; --line:#d3d8d5; --accent:#d9480f;
+  --map:#e4e7e4; --road:#ffffff; --road-major:#f3d9a4; --road-edge:#c9cec9; --park:#cfe3c9; --water:#b9d3e3; --bound:#7a8580;
+  --c-sfr:#2563a8; --c-twn:#c96f1a; --c-adu:#2e8b57; --c-dadu:#1a8f94; --c-mf:#8a3fa6;
+  --ok:#2e7d32; --warn:#b26a00; --bad:#b3261e; --chip:#e2e6e3;
+  --lot:#59635f; --bldg:#8d8478; --bldg-edge:#4f4840; --ease:#c2185b;
+  --tree:#2f7d32; --cv-shrub:#7cb342; --cv-grass:#c5e1a5; --cv-paved:#a3a7a5; --cv-bare:#d2b48c; --haz-hi:#c62828; --haz-mod:#ef8f00;
+  --f-display:"Barlow Condensed","Arial Narrow",sans-serif; --f-body:"IBM Plex Sans",system-ui,sans-serif; --f-mono:"IBM Plex Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#141917; --panel:#1b211f; --ink:#e7ece9; --muted:#9aa5a0; --line:#2f3835; --accent:#ff7a3d;
+  --map:#1a201e; --road:#3a4440; --road-major:#6b5a35; --road-edge:#262e2b; --park:#1f3324; --water:#16303f; --bound:#7d8984;
+  --c-sfr:#5b9be0; --c-twn:#f0a04b; --c-adu:#55c083; --c-dadu:#3fc2c7; --c-mf:#c27be0;
+  --ok:#6cc070; --warn:#e3a33a; --bad:#f07067; --chip:#28302d; --lot:#a3aea9; --bldg:#7c7468; --bldg-edge:#c9bfb0; --ease:#f06292; --tree:#5cb860; --cv-shrub:#8bc34a; --cv-grass:#6f8f55; --cv-paved:#6d7370; --cv-bare:#a8875d; --haz-hi:#ef5350; --haz-mod:#ffb74d; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141917; --panel:#1b211f; --ink:#e7ece9; --muted:#9aa5a0; --line:#2f3835; --accent:#ff7a3d;
+  --map:#1a201e; --road:#3a4440; --road-major:#6b5a35; --road-edge:#262e2b; --park:#1f3324; --water:#16303f; --bound:#7d8984;
+  --c-sfr:#5b9be0; --c-twn:#f0a04b; --c-adu:#55c083; --c-dadu:#3fc2c7; --c-mf:#c27be0;
+  --ok:#6cc070; --warn:#e3a33a; --bad:#f07067; --chip:#28302d; --lot:#a3aea9; --bldg:#7c7468; --bldg-edge:#c9bfb0; --ease:#f06292; --tree:#5cb860; --cv-shrub:#8bc34a; --cv-grass:#6f8f55; --cv-paved:#6d7370; --cv-bare:#a8875d; --haz-hi:#ef5350; --haz-mod:#ffb74d; color-scheme:dark}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 var(--f-body);margin:0}
+.app{display:grid;grid-template-columns:minmax(300px,380px) 1fr;height:100%;min-height:0}
+.rail{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--panel);border-right:1px solid var(--line)}
+header{padding:14px 16px 10px;border-bottom:1px solid var(--line);display:grid;gap:8px}
+h1{font:700 26px/1 var(--f-display);letter-spacing:.01em;margin:0;text-wrap:balance}
+h1 small{display:block;font:500 12px/1.3 var(--f-body);color:var(--muted);letter-spacing:.02em;margin-top:4px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.stat{display:grid;gap:0}
+.stat b{font:600 22px/1.1 var(--f-display);font-variant-numeric:tabular-nums}
+.stat span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.filters{padding:10px 16px;border-bottom:1px solid var(--line);display:grid;gap:8px}
+.label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.07em}
+.chips{display:flex;flex-wrap:wrap;gap:5px}
+.chip{border:1px solid var(--line);background:var(--chip);color:var(--ink);font:500 12px/1 var(--f-body);padding:6px 9px;border-radius:999px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.chip[aria-pressed="false"]{background:transparent;color:var(--muted);opacity:.75}
+.chip .dot{width:9px;height:9px;border-radius:50%;flex:none}
+.chip .n{color:var(--muted);font-variant-numeric:tabular-nums}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+input[type=search],select{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px}
+input[type=search]{flex:1;min-width:0}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.list{overflow:auto;min-height:0;flex:1}
+.item{display:grid;grid-template-columns:10px 1fr auto;gap:10px;align-items:start;padding:9px 16px;border-bottom:1px solid var(--line);cursor:pointer;background:none;border-left:0;border-right:0;border-top:0;width:100%;text-align:left;color:inherit;font:inherit}
+.item:hover{background:var(--chip)}
+.item .dot{width:10px;height:10px;border-radius:50%;margin-top:5px}
+.item .addr{font-weight:600}
+.item .sub{font-size:12px;color:var(--muted)}
+.item .yr{font:500 12px var(--f-mono);color:var(--muted)}
+.pill{display:inline-block;font:600 10.5px/1 var(--f-body);text-transform:uppercase;letter-spacing:.06em;padding:4px 7px;border-radius:4px;border:1px solid currentColor}
+.ph-Completed{color:var(--ok)} .ph-Selling{color:var(--c-twn)} .ph-Under{color:var(--accent)} .ph-In{color:var(--c-sfr)} .ph-Waiting{color:var(--warn)} .ph-Closed{color:var(--muted)} .ph-Expired{color:var(--bad)}
+.detail{overflow:auto;min-height:0;flex:1;padding:14px 16px 28px;display:grid;gap:14px;align-content:start}
+.back{justify-self:start;background:none;border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:6px 10px;cursor:pointer;font:inherit;font-size:12px}
+.detail h2{font:700 24px/1.05 var(--f-display);margin:0;text-wrap:balance}
+.meta{display:flex;flex-wrap:wrap;gap:6px 12px;font-size:12.5px;color:var(--muted);align-items:center}
+.sec{display:grid;gap:6px}
+.sec h3{font:600 15px/1.2 var(--f-display);letter-spacing:.06em;text-transform:uppercase;margin:0;color:var(--muted)}
+.kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kv div{background:var(--bg);border-radius:6px;padding:8px}
+.kv b{display:block;font:600 20px/1.1 var(--f-display);font-variant-numeric:tabular-nums}
+.kv span{font-size:11px;color:var(--muted)}
+.firm{display:grid;gap:2px;padding:8px 0;border-bottom:1px dashed var(--line)}
+.firm:last-child{border-bottom:0}
+.firm .nm{font-weight:600}
+.firm .ln{font-size:12.5px;color:var(--muted)}
+.score{font:600 12px var(--f-mono);color:var(--accent)}
+.trade{font-size:13px}
+.trade b{font-weight:600}
+.util{color:var(--muted);font-style:italic}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:12px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+td.mono,a.mono{font-family:var(--f-mono)}
+a{color:var(--accent)}
+.links{display:flex;flex-wrap:wrap;gap:8px}
+.links a{border:1px solid var(--line);border-radius:6px;padding:6px 9px;text-decoration:none;font-size:12.5px;color:var(--ink)}
+.links a:hover{border-color:var(--accent)}
+.note{font-size:11.5px;color:var(--muted)}
+.mapwrap{position:relative;min-width:0;min-height:0}
+#map{position:absolute;inset:0;background:var(--water)}
+.legend{position:absolute;right:12px;bottom:22px;z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;display:grid;gap:4px;box-shadow:0 2px 8px rgb(0 0 0 / .12)}
+.legend div{display:flex;gap:7px;align-items:center}
+.legend i{width:11px;height:11px;border-radius:50%;display:inline-block}
+.legend i.ring{background:transparent!important;border:2.5px solid var(--accent)}
+.leaflet-container{background:var(--water);font:12px var(--f-body)}
+.leaflet-tooltip.st{background:transparent;border:0;box-shadow:none;color:var(--muted);font:500 10.5px var(--f-body);padding:0;text-shadow:0 0 3px var(--map),0 0 3px var(--map)}
+.leaflet-tooltip.st::before{display:none}
+.leaflet-tooltip.tip{background:var(--panel);color:var(--ink);border:1px solid var(--line);font:12px var(--f-body)}
+.leaflet-bar a{background:var(--panel);color:var(--ink);border-color:var(--line)}
+.leaflet-control-attribution{background:color-mix(in srgb,var(--panel) 80%,transparent)!important;color:var(--muted)}
+.leaflet-control-attribution a{color:var(--muted)}
+.layers{position:absolute;right:12px;top:12px;z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:9px 11px;font-size:12.5px;display:grid;gap:5px;box-shadow:0 2px 8px rgb(0 0 0 / .12);min-width:170px}
+.layers label{display:flex;gap:7px;align-items:center;cursor:pointer}
+.layers input[type=range]{width:100%}
+.layers .note{font-size:11px}
+.zchip .dot{border-radius:3px}
+.site{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}
+.site dt{color:var(--muted)}
+.site dd{margin:0;font-variant-numeric:tabular-nums}
+.zbadge{display:inline-block;font:600 12px/1 var(--f-mono);padding:3px 6px;border-radius:4px;color:#1c2321;border:1px solid rgb(0 0 0 / .25)}
+.coverbar{display:flex;height:14px;border-radius:4px;overflow:hidden;border:1px solid var(--line)}
+.coverbar span{display:block;height:100%}
+.coverlegend{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px}
+.coverlegend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.loading{position:absolute;left:50%;top:12px;transform:translateX(-50%);z-index:500;background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:12px;color:var(--muted)}
+.gbadge{display:inline-block;min-width:18px;text-align:center;font:700 12px/1 var(--f-mono);padding:3px 5px;border-radius:4px;color:#fff}
+.g-A{background:#2e7d32} .g-B{background:#558b2f} .g-C{background:#b26a00} .g-D{background:#c4511a} .g-F{background:#b3261e} .g-none{background:#7a8580}
+.more{padding:10px 16px;font-size:12px;color:var(--muted)}
+.pc-hero{display:grid;gap:4px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.pc-price{font:700 30px/1 var(--f-display);font-variant-numeric:tabular-nums}
+.pc-addr{font-weight:600}
+.pc-chips{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:4px}
+.pc-chips div{display:flex;gap:5px;align-items:baseline}
+.pc-chips b{font:600 18px var(--f-display)} .pc-chips span{font-size:12px;color:var(--muted)}
+details.pc{border-top:1px solid var(--line);padding-top:8px}
+details.pc>summary{cursor:pointer;font:600 15px/1.2 var(--f-display);letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:2px 0 8px}
+.pc-sub{font-weight:600;font-size:13px;margin:6px 0 2px}
+#propCard{display:grid;gap:12px}
+#pcBody{display:grid;gap:12px}
+.addrhits{display:grid;gap:4px}
+.addrhits button{display:flex;justify-content:space-between;gap:8px;text-align:left;border:1px solid var(--accent);background:var(--bg);color:var(--ink);border-radius:6px;padding:7px 9px;cursor:pointer;font:inherit;font-size:13px}
+.addrhits button span{color:var(--muted);font-size:12px}
+@media (max-width:760px){
+  .layers{top:auto;bottom:12px;right:12px;min-width:0}
+  .app{grid-template-columns:1fr;grid-template-rows:52vh 1fr}
+  .mapwrap{grid-row:1}
+  .rail{grid-row:2;border-right:0;border-top:1px solid var(--line)}
+  .legend{display:none}
+  .stats b{font-size:19px}
+}
+@media (prefers-reduced-motion: reduce){*{scroll-behavior:auto!important}}
+</style>
+
+<div class="app">
+  <aside class="rail">
+    <header>
+      <h1>King County Build Map<small>Ground-up residential (under 10 units), 2017–2026 · all 40 jurisdictions · Shoreline in full permit detail</small></h1>
+      <div class="stats" aria-live="polite">
+        <div class="stat"><b id="sSites">0</b><span>Sites</span></div>
+        <div class="stat"><b id="sBld">0</b><span>Homes / bldgs</span></div>
+        <div class="stat"><b id="sUnits">0</b><span>Units</span></div>
+        <div class="stat"><b id="sActive">0</b><span>Building now</span></div>
+      </div>
+    </header>
+    <div id="listView" style="display:contents">
+      <div class="filters">
+        <div class="row"><input type="search" id="q" placeholder="Exact address (e.g. 15308 5th Ave NE), builder, permit #…" aria-label="Search sites"></div>
+        <div class="addrhits" id="addrHits"></div>
+        <div class="row"><span class="label">Jurisdiction</span><select id="jur" aria-label="Jurisdiction"></select>
+          <label class="note" style="display:flex;gap:5px;align-items:center"><input type="checkbox" id="inView"> List only sites in view</label></div>
+        <div class="label">Builder grade (same 0–100 scoring as Shoreline)</div>
+        <div class="chips" id="gradeChips"></div>
+        <div class="label">Project type</div>
+        <div class="chips" id="catChips"></div>
+        <div class="label">Status</div>
+        <div class="chips" id="phChips"></div>
+        <div class="row"><span class="label">Zone code</span><button class="chip" id="zAll" type="button">All</button><button class="chip" id="zNone" type="button">None</button></div>
+        <div class="chips" id="zoneChips"></div>
+        <div class="label">Terrain (average lot slope)</div>
+        <div class="chips" id="terChips"></div>
+        <div class="row">
+          <span class="label">Year</span>
+          <select id="y0" aria-label="From year"></select><span class="note">to</span><select id="y1" aria-label="To year"></select>
+          <select id="sort" aria-label="Sort list"><option value="recent">Newest first</option><option value="old">Oldest first</option><option value="big">Most buildings</option></select>
+        </div>
+      </div>
+      <div class="list" id="list" role="list"></div>
+    </div>
+    <div class="detail" id="detail" hidden></div>
+  </aside>
+  <main class="mapwrap">
+    <div id="map" role="application" aria-label="Map of project sites"></div>
+    <div class="legend" id="legend"></div>
+    <div class="layers" id="layerBox">
+      <label><input type="checkbox" id="lyZone" checked> Zoning (Shoreline polygons)</label>
+      <input type="range" id="zOpacity" min="0" max="80" value="38" aria-label="Zoning opacity">
+      <label><input type="checkbox" id="lyParcel" checked> Lot lines</label>
+      <label><input type="checkbox" id="lyBldg" checked> Building outlines</label>
+      <label><input type="checkbox" id="lyEase"> Recorded easements</label>
+      <label><input type="checkbox" id="lyTrees" checked> Trees on project lots</label>
+      <label><input type="checkbox" id="lyHaz"> Steep-slope hazard areas</label>
+      <span class="note">Lots and buildings from zoom 16, trees from 17. Building outlines, easements, trees and hazards are Shoreline only.</span>
+    </div>
+    <div class="loading" id="loading">Loading county sites and lot layers…</div>
+  </main>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const P = /*__PROJECTS__*/[];
+const B = /*__BASE__*/{};
+const KC = /*__KC__*/{};
+const GRADES = ["A","B","C","D","F","none"];
+const GRADEHINT = {A:"85–100",B:"70–84",C:"55–69",D:"40–54",F:"under 40",none:"fewer than 2 projects or no builder identified"};
+// Shoreline projects get their countywide builder grade
+P.forEach(p => { p.jur = "Shoreline"; p.homes = p.buildings; const k = KC.sb && KC.sb[p.pin]; if (k != null) { p.kb = KC.b[k]; } p.grade = p.kb ? (p.kb[1]||"none") : "none"; });
+// countywide rows -> same project shape the Shoreline list/filters use
+const KCP = (KC.r || []).map((r, i) => {
+  const [lng5, lat5, j, c, ph, homes, units, yr, sqft, lot, sl10, ter, z, b, sold, kprice, psf, lastSale, permit, addr, issued, cyc, spd, ctr, trades, pins] = r;
+  const bl = b >= 0 ? KC.b[b] : null;
+  return {kc:true, i, pin:"kc"+i, pins:pins.split(" "), lng: lng5==null ? null : lng5/1e5, lat: lat5==null ? null : lat5/1e5, jur:KC.j[j], cat:KC.cats[c], cats:[KC.cats[c]], phase:KC.ph[ph],
+    buildings:homes, homes, units, year:yr, first_applied:issued || String(yr), sqft, lot_sqft:lot, slope_pct: sl10 >= 0 ? sl10/10 : null,
+    terrain: ter >= 0 ? KC.ter[ter] : null, zone: z >= 0 ? KC.z[z] : null, kb: bl, grade: bl ? (bl[1]||"none") : "none", sold, price: kprice*1000, psf,
+    last_sale:lastSale, permit, address:addr, issued, cycles:cyc, speed:spd, contractor: ctr >= 0 ? KC.c[ctr] : "", tradesTxt:trades,
+    owners:[], designers:[], gcs:[], permits:[], trades:{}};
+});
+P.push(...KCP);
+const JURS = [...new Set(P.map(p => p.jur))].sort((a,b) => P.filter(p=>p.jur===b).length - P.filter(p=>p.jur===a).length);
+const CATS = {"NEW SFR":["New single-family","--c-sfr"],"TOWNHOUSE":["Townhouses","--c-twn"],"ADU":["ADU (attached)","--c-adu"],"DADU":["DADU / backyard cottage","--c-dadu"],"SMALL MULTIFAMILY":["Small multifamily (<10)","--c-mf"]};
+const PHASES = ["Under construction","In review","Waiting on applicant","Selling","Completed","Completed & sold","Closed (record retired)","Expired / withdrawn"];
+const ETRAKIT = "https://permits.shorelinewa.gov/etrakit/Search/permit.aspx?activityNo=";
+const fmtK = v => v ? "$" + Math.round(v/1000).toLocaleString("en-US") + "k" : "—";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const phCls = ph => "ph-" + ph.split(" ")[0];
+// City of Shoreline zoning (official map colors; Campus darkened from black so it reads in both themes)
+const ZONES = {"NR1":["Neighborhood Residential 1",[254,105,26]],"NR2":["Neighborhood Residential 2",[254,216,39]],"NR3":["Neighborhood Residential 3",[248,253,110]],
+  "MUR-35":["Mixed Use Residential (35' height)",[184,155,154]],"MUR-45":["Mixed Use Residential (45' height)",[1,64,49]],"MUR-70":["Mixed Use Residential (70' height)",[3,255,196]],
+  "NB":["Neighborhood Business",[252,225,225]],"CB":["Community Business",[230,64,64]],"MB":["Mixed Business",[223,117,255]],
+  "TC1":["Town Center 1",[204,219,238]],"TC2":["Town Center 2",[0,127,173]],"TC3":["Town Center 3",[163,204,255]],"TC4":["Town Center 4",[227,249,255]],
+  "C":["Campus",[90,90,90]],"CZ":["Contract Zone",[155,161,212]],"PA 3":["Planned Area 3",[178,178,178]]};
+// other cities' zone codes: color by family so like zones read alike across cities
+function zfam(z){ const u = String(z).toUpperCase();
+  if (/^(NR|RS|SF|R-?[1-9]|R[0-9]|RA|RSE|RE|R1|SR|RR|UR|RC?S)/.test(u)) return [252,226,120];
+  if (/^(LR|RM|MF|R-?(1[2-9]|[2-9][0-9])|R(12|18|24|48)|MR|HR|RMH|MUR)/.test(u)) return [244,164,96];
+  if (/^(NC|CB|BN|BC|C-|C[0-9]|GC|CC|NB|MB|COM)/.test(u)) return [230,96,96];
+  if (/^(MU|TC|DT|DNTN|UV|CBD|TOD|SA)/.test(u)) return [170,120,220];
+  if (/^(I|M-|M[0-9]|LI|BP|MIC)/.test(u)) return [150,150,160];
+  if (/^(P|OS|PR|F|A-|A[0-9])/.test(u)) return [140,200,140];
+  return [175,175,175]; }
+const zcol = z => ZONES[z] ? `rgb(${ZONES[z][1].join(",")})` : `rgb(${zfam(z).join(",")})`;
+const zkey = p => p.zone || "none";
+const TERRAIN = ["Flat","Gentle slope","Moderate slope","Steep (hillside)","Very steep","Unknown"];
+const TERHINT = {"Flat":"under 5%","Gentle slope":"5–10%","Moderate slope":"10–15%","Steep (hillside)":"15–40%","Very steep":"over 40%","Unknown":"no elevation data"};
+const tkey = p => p.terrain || "Unknown";
+const COVER = {"Tree canopy":"--tree","Shrub":"--cv-shrub","Grass / lawn":"--cv-grass","Garden / crops":"--cv-grass","Building":"--bldg","Paved / hardscape":"--cv-paved","Bare ground":"--cv-bare","Under construction":"--accent","Water / pool":"--water"};
+const state = {cats:new Set(Object.keys(CATS)), phases:new Set(PHASES), zoff:new Set(), terrain:new Set(TERRAIN), grades:new Set(GRADES), jur:"", inView:false, y0:2017, y1:2026, q:"", sort:"recent", sel:null};
+
+const ABBR = {AVENUE:"AVE",AV:"AVE",STREET:"ST",ROAD:"RD",PLACE:"PL",COURT:"CT",DRIVE:"DR",LANE:"LN",BOULEVARD:"BLVD",TERRACE:"TER",PARKWAY:"PKWY",
+  HIGHWAY:"HWY",CIRCLE:"CIR",LOOP:"LOOP",TRAIL:"TRL",NORTH:"N",SOUTH:"S",EAST:"E",WEST:"W",NORTHEAST:"NE",NORTHWEST:"NW",SOUTHEAST:"SE",SOUTHWEST:"SW",
+  FIRST:"1ST",SECOND:"2ND",THIRD:"3RD",FOURTH:"4TH",FIFTH:"5TH",SIXTH:"6TH",SEVENTH:"7TH",EIGHTH:"8TH",NINTH:"9TH",TENTH:"10TH"};
+function normAddr(s){
+  s = String(s || "").toUpperCase().split(",")[0].replace(/[.#]/g, " ").replace(/\b(UNIT|APT|STE|SUITE)\b.*$/, "");
+  let t = s.split(/\s+/).filter(Boolean).map(w => ABBR[w] || w);
+  if (t.length && /^\d{5}(-\d{4})?$/.test(t[t.length-1])) t.pop();
+  if (t.length > 2 && /^\d+$/.test(t[0]) && /^[A-Z]$/.test(t[1]) && !/^(N|S|E|W)$/.test(t[1])) t.splice(1, 1);  // unit-lot letter: 824 A S ORCAS ST
+  return t.join(" ");
+}
+// search index
+P.forEach(p => {
+  p._s = [p.address, normAddr(p.address), p.kc ? p.pins.join(" ") : p.pin, p.jur, p.cat, p.phase, p.zone||"", p.zone_desc||"", p.terrain||"", p.kb ? p.kb[0] : "", p.permit||"", p.contractor||"", p.tradesTxt||"",
+          ...p.owners, ...p.designers.map(f=>f.name), ...p.gcs.map(f=>f.name),
+          ...p.permits.map(x=>x.no+" "+x.desc), ...Object.entries(p.trades).flatMap(([k,v])=>[k,...v.map(s=>s.name)])].join(" ").toLowerCase();
+});
+
+// ---------- map ----------
+const map = L.map("map", {preferCanvas:true, zoomControl:true, minZoom:9, maxZoom:19, attributionControl:true})
+  .fitBounds([[47.25,-122.45],[47.78,-121.85]]);
+map.attributionControl.setPrefix(false).addAttribution('Shoreline streets © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> · County roads, lakes, parcels, Assessor records © King County · Permits: Seattle, Bellevue, Shoreline open data · Zoning polygons: City of Shoreline');
+// drawing order: land/water < zoning < streets < lots < buildings < easements < project lots < sites < highlight
+[["basefill",360],["zoning",370],["lots",410],["bldg",420],["ease",430],["proj",440],["pts",460],["hl",470]].forEach(([n,z]) => { map.createPane(n).style.zIndex = z; });
+const R = n => L.canvas({pane:n, padding:0.3});
+const RB = {basefill:R("basefill"), zoning:R("zoning"), lots:R("lots"), bldg:R("bldg"), ease:R("ease"), proj:R("proj"), pts:R("pts"), hl:R("hl")};
+const base = {water:L.layerGroup().addTo(map), parks:L.layerGroup().addTo(map), edge:L.layerGroup().addTo(map), roads:L.layerGroup().addTo(map), bound:L.layerGroup().addTo(map), labels:L.layerGroup()};
+const ll = c => c.map(([x,y]) => [y,x]);
+const W = {1:[7,5],2:[6,4.2],3:[4.6,3.2],4:[3.2,2]};
+const kcBase = {land:L.layerGroup().addTo(map), lakes:L.layerGroup().addTo(map), art:L.layerGroup().addTo(map), fwy:L.layerGroup().addTo(map), labels:L.layerGroup().addTo(map)};
+let KB = null;
+function drawCounty(){
+  Object.values(kcBase).forEach(g => g.clearLayers()); if (!KB) return;
+  KB.cities.forEach(c => L.polygon(c.r.map(decode), {renderer:RB.basefill, color:css("--bound"), weight:.8, opacity:.6, fillColor:css("--map"), fillOpacity:1, interactive:false}).addTo(kcBase.land));
+  KB.lakes.forEach(r => L.polygon(decode(r), {renderer:RB.basefill, stroke:false, fillColor:css("--water"), fillOpacity:1, interactive:false}).addTo(kcBase.lakes));
+  KB.art.forEach(r => L.polyline(decode(r), {renderer:RB.basefill, color:css("--road-edge"), weight:1.2, interactive:false}).addTo(kcBase.art));
+  KB.fwy.forEach(r => L.polyline(decode(r), {renderer:RB.basefill, color:css("--road-major"), weight:2.4, interactive:false}).addTo(kcBase.fwy));
+  KB.cities.forEach(c => { if (!c.n || !c.ctr) return; L.tooltip({permanent:true, direction:"center", className:"st", interactive:false}).setLatLng(c.ctr).setContent(esc(c.n)).addTo(kcBase.labels); });
+}
+function drawBase(){
+  drawCounty();
+  Object.values(base).forEach(g => g.clearLayers());
+  B.water.forEach(w => L.polygon(ll(w.c), {renderer:RB.basefill, stroke:false, fillColor:css("--water"), fillOpacity:1, interactive:false}).addTo(base.water));
+  B.parks.forEach(w => L.polygon(ll(w.c), {renderer:RB.basefill, stroke:false, fillColor:css("--park"), fillOpacity:1, interactive:false}).addTo(base.parks));
+  const sorted = [...B.roads].sort((a,b)=>b.r-a.r);
+  sorted.forEach(r => L.polyline(ll(r.c), {color:css("--road-edge"), weight:W[r.r][0], interactive:false, lineCap:"round"}).addTo(base.edge));
+  sorted.forEach(r => L.polyline(ll(r.c), {color:r.r<=2?css("--road-major"):css("--road"), weight:W[r.r][1], interactive:false, lineCap:"round"}).addTo(base.roads));
+  B.boundary.forEach(b => L.polyline(ll(b), {color:css("--bound"), weight:1.6, dashArray:"6 5", interactive:false}).addTo(base.bound));
+  // street labels: one per named street, at its longest segment's midpoint
+  const best = {};
+  B.roads.forEach(r => { if(!r.n || r.c.length<2) return; const len=r.c.length; if(!best[r.n] || len>best[r.n].c.length) best[r.n]=r; });
+  Object.values(best).forEach(r => { const m = r.c[Math.floor(r.c.length/2)];
+    L.tooltip({permanent:true, direction:"center", className:"st", interactive:false}).setLatLng([m[1],m[0]]).setContent(esc(r.n)).addTo(base.labels); });
+}
+const parcels = L.layerGroup(), pts = L.layerGroup().addTo(map);
+function catColor(c){ return css(CATS[c][1]); }
+function styleFor(p){
+  const c = catColor(p.cat), ph = p.phase, active = ph==="Under construction";
+  const faded = ph==="Expired / withdrawn" || ph==="Closed (record retired)";
+  return {radius: p.kc ? Math.min(3.2 + Math.sqrt(p.homes)*1.4, 10) : Math.min(5 + Math.sqrt(p.buildings)*1.6, 12), fillColor:c, fillOpacity: faded?0.35:0.92,
+          color: active?css("--accent"):(ph==="In review"||ph==="Waiting on applicant"?c:css("--panel")), weight: active?3:(ph==="In review"||ph==="Waiting on applicant"?2.5:1.2),
+          dashArray: ph==="Waiting on applicant"?"3 2":null};
+}
+P.forEach(p => {
+  if (p.lat == null || p.lng == null) return;
+  p.m = L.circleMarker([p.lat,p.lng], {...styleFor(p), renderer:RB.pts});
+  p.m.on("mouseover", () => { if (!p.m.getTooltip()) p.m.bindTooltip(`<b>${esc(p.address)}</b> · ${esc(p.jur)}<br>${esc(CATS[p.cat][0])} · ${esc(p.phase)}${p.zone?` · ${esc(p.zone)}`:""}${p.kb?`<br>Builder ${esc(p.kb[0])} · grade ${esc(p.kb[1]||"—")}`:""}`, {className:"tip", direction:"top", offset:[0,-6]}).openTooltip(); });
+  p.m.on("click", () => select(p, false));
+  if (p.poly) p.g = L.polygon(ll(p.poly), {renderer:RB.proj, color:catColor(p.cat), weight:2.5, fill:false}).on("click", () => select(p, false));
+});
+function restyle(){
+  drawBase();
+  P.forEach(p => { if (p.m) p.m.setStyle(styleFor(p)); if(p.g) p.g.setStyle({color:catColor(p.cat)}); });
+  ["parcels","buildings","easements","kclots"].forEach(n => (LY[n]?.f||[]).forEach(f => f.layer && f.layer.setStyle(LSTYLE[n]())));
+  drawTrees(); drawHaz();
+  if (state.sel) highlight(state.sel);
+  buildLegend(); buildChips();
+}
+function zoomLayers(){
+  const z = map.getZoom();
+  z >= 15 ? map.addLayer(parcels) : map.removeLayer(parcels);
+  z >= 16 ? map.addLayer(base.labels) : map.removeLayer(base.labels);
+  (z >= 10 && z <= 14) ? map.addLayer(kcBase.labels) : map.removeLayer(kcBase.labels);
+  refreshLazy();
+}
+map.on("zoomend", zoomLayers);
+map.on("moveend", () => refreshLazy());
+
+// ---------- city GIS layers (zoning, lots, buildings, easements) ----------
+const LY = {};
+const LG = {zoning:L.layerGroup(), parcels:L.layerGroup(), buildings:L.layerGroup(), easements:L.layerGroup(), kclots:L.layerGroup()};
+const MINZ = {parcels:16, buildings:16, easements:15, kclots:15};
+const lyOn = {zoning:true, parcels:true, buildings:true, easements:false, kclots:true};
+const LSTYLE = {
+  parcels:  () => ({renderer:RB.lots, color:css("--lot"), weight:.9, fill:true, fillOpacity:0}),
+  buildings:() => ({renderer:RB.bldg, color:css("--bldg-edge"), weight:.7, fillColor:css("--bldg"), fillOpacity:.9, interactive:false}),
+  easements:() => ({renderer:RB.ease, color:css("--ease"), weight:1.4, dashArray:"4 3", fillColor:css("--ease"), fillOpacity:.14}),
+  kclots:   f => ({renderer:RB.proj, color: f && KCP[f.a[0]] ? catColor(KCP[f.a[0]].cat) : css("--lot"), weight:1.8, fill:true, fillOpacity:.06}),
+};
+function unpack(str){ const bin = atob(str), out = []; let v = 0, m = 1;
+  for (let i = 0; i < bin.length; i++){ const b = bin.charCodeAt(i); v += (b & 127) * m; if (b & 128) { m *= 128; } else { out.push(v % 2 ? -(v + 1) / 2 : v / 2); v = 0; m = 1; } }
+  return out; }
+function decode(r){ if (typeof r === "string") r = unpack(r); let x=r[0], y=r[1]; const out=[[y/1e6,x/1e6]]; for(let i=2;i<r.length;i+=2){ x+=r[i]; y+=r[i+1]; out.push([y/1e6,x/1e6]); } return out; }
+const CELL = 0.004;
+function prep(j){
+  const idx = new Map();
+  j.f.forEach((f,i) => {
+    f.ll = f.r.map(decode); delete f.r;
+    let a=90,b=180,c=-90,d=-180; f.ll.forEach(rg => rg.forEach(([y,x]) => { if(y<a)a=y; if(x<b)b=x; if(y>c)c=y; if(x>d)d=x; }));
+    f.b = [a,b,c,d];
+    for (let gx=Math.floor(b/CELL); gx<=Math.floor(d/CELL); gx++) for (let gy=Math.floor(a/CELL); gy<=Math.floor(c/CELL); gy++) {
+      const k = gx+","+gy; (idx.get(k) || idx.set(k,[]).get(k)).push(i); }
+  });
+  j.idx = idx; return j;
+}
+function inRing(pt, rg){ let ins=false; for(let i=0,j=rg.length-1;i<rg.length;j=i++){ const [yi,xi]=rg[i],[yj,xj]=rg[j];
+  if(((yi>pt[0])!==(yj>pt[0])) && (pt[1] < (xj-xi)*(pt[0]-yi)/(yj-yi)+xi)) ins=!ins; } return ins; }
+function inFeature(pt, f){ if(pt[0]<f.b[0]||pt[0]>f.b[2]||pt[1]<f.b[1]||pt[1]>f.b[3]) return false; let n=0; f.ll.forEach(rg => { if(inRing(pt,rg)) n++; }); return n%2===1; }
+function zoneAt(latlng){ const z = LY.zoning; if(!z) return null; const pt=[latlng.lat,latlng.lng];
+  const f = z.f.find(f => inFeature(pt,f)); return f ? f.a[0] : null; }
+function refreshLazy(){
+  const z = map.getZoom(), bd = map.getBounds().pad(0.25);
+  ["parcels","buildings","easements","kclots"].forEach(n => {
+    const L0 = LY[n], g = LG[n]; g.clearLayers();
+    if (!L0 || !lyOn[n] || z < MINZ[n]) { map.removeLayer(g); return; }
+    map.addLayer(g);
+    const seen = new Set();
+    for (let gx=Math.floor(bd.getWest()/CELL); gx<=Math.floor(bd.getEast()/CELL); gx++)
+      for (let gy=Math.floor(bd.getSouth()/CELL); gy<=Math.floor(bd.getNorth()/CELL); gy++)
+        (L0.idx.get(gx+","+gy) || []).forEach(i => {
+          if (seen.has(i)) return; seen.add(i);
+          const f = L0.f[i];
+          if (!f.layer) {
+            f.layer = L.polygon(f.ll, LSTYLE[n](f));
+            if (n === "parcels") f.layer.on("click", e => parcelPopup(f, e.latlng));
+            if (n === "kclots") f.layer.on("click", () => select(KCP[f.a[0]], false));
+            if (n === "easements") f.layer.bindTooltip(esc((f.a[0]||"Easement").toLowerCase().replace(/\b\w/g,c=>c.toUpperCase())), {className:"tip", sticky:true});
+          }
+          g.addLayer(f.layer);
+        });
+  });
+}
+const byPin = new Map(P.map(p => [p.pin, p]));
+function parcelPopup(f, latlng){
+  const [pin, addr, lot] = f.a, zc = zoneAt(latlng), proj = byPin.get(pin);
+  if (proj) { select(proj, false); return; }
+  if (pin) { const c = L.latLngBounds(f.ll.flat()).getCenter(); openParcel(pin, c.lat, c.lng, addr); return; }
+  const html = `<b>${esc(addr || "No site address")}</b><br>Parcel <span style="font-family:var(--f-mono)">${esc(pin||"—")}</span>`
+    + (lot ? `<br>Lot ${Number(lot).toLocaleString("en-US")} sq ft` : "")
+    + (zc ? `<br>Zone <span class="zbadge" style="background:${zcol(zc)}">${esc(zc)}</span> ${esc(ZONES[zc]?.[0]||"")}` : "")
+    + (proj ? `<br><a href="#" data-open="${esc(pin)}">Open project site →</a>` : "");
+  L.popup({maxWidth:260}).setLatLng(latlng).setContent(html).openOn(map);
+}
+map.on("popupopen", e => { const a = e.popup.getElement()?.querySelector("[data-open]");
+  if (a) a.addEventListener("click", ev => { ev.preventDefault(); map.closePopup(); select(byPin.get(a.dataset.open), false); }); });
+function drawZoning(){
+  LG.zoning.clearLayers();
+  if (!LY.zoning || !lyOn.zoning) { map.removeLayer(LG.zoning); return; }
+  const op = +document.getElementById("zOpacity").value/100;
+  LY.zoning.f.forEach(f => {
+    if (state.zoff.has(f.a[0])) return;
+    if (!f.layer) f.layer = L.polygon(f.ll, {renderer:RB.zoning, weight:.8}).bindTooltip(`<b>${esc(f.a[0])}</b> · ${esc(f.a[1]||ZONES[f.a[0]]?.[0]||"")}`, {className:"tip", sticky:true});
+    f.layer.setStyle({color:zcol(f.a[0]), opacity:Math.min(1,op+.35), fillColor:zcol(f.a[0]), fillOpacity:op});
+    LG.zoning.addLayer(f.layer);
+  });
+  map.addLayer(LG.zoning);
+}
+async function loadLayers(){
+  const names = ["zoning","parcels","buildings","easements","kclots"]; let failed = [];
+  try { KB = JSON.parse(document.getElementById("ly-kcbase").textContent);
+        KB.cities.forEach(c => { const l = L.polygon(c.r.map(decode)); if (c.n && c.r.length) c.ctr = l.getBounds().getCenter(); }); drawCounty(); } catch(e){ console.error("layer load", e); failed.push("county basemap"); }
+  try { buildTrees(JSON.parse(document.getElementById("ly-trees").textContent)); } catch(e){ console.error("layer load", e); failed.push("trees"); }
+  try { buildHazards(JSON.parse(document.getElementById("ly-slope").textContent)); } catch(e){ console.error("layer load", e); failed.push("slope hazards"); }
+  for (const n of names) {
+    await new Promise(res => setTimeout(res, 30));  // let the map paint between layers
+    try { LY[n] = prep(JSON.parse(document.getElementById("ly-" + n).textContent));
+      if (n === "zoning") drawZoning(); else refreshLazy(); }
+    catch(e){ console.error("layer load", e); failed.push(n); }
+  }
+  ADDR = null;
+  const el = document.getElementById("loading");
+  if (failed.length) el.textContent = `Could not load: ${failed.join(", ")}. Reload the page to try again.`; else el.hidden = true;
+}
+// lidar trees on project lots (King County 2021) and city steep-slope hazard areas
+map.createPane("trees").style.zIndex = 445; map.createPane("haz").style.zIndex = 435;
+const RT = L.canvas({pane:"trees", padding:0.3}), RH = L.canvas({pane:"haz", padding:0.3});
+const treeG = L.layerGroup(), hazG = L.layerGroup(); let treeOn = true, hazOn = false, TREES = {}, HAZ = [];
+function buildTrees(t){ TREES = t; drawTrees(); }
+function drawTrees(){
+  treeG.clearLayers();
+  Object.entries(TREES).forEach(([pin, list]) => list.forEach(([x,y,h]) => {
+    // crown drawn ~ 18% of height as radius (typical Puget Sound conifer/deciduous mix), in meters
+    L.circle([y,x], {renderer:RT, radius:Math.max(1.2, h*0.3048*0.18), color:css("--tree"), weight:1, fillColor:css("--tree"), fillOpacity:.45})
+      .bindTooltip(`Tree · ${Math.round(h)} ft tall<br><span class="note">King County lidar, 2021</span>`, {className:"tip"}).addTo(treeG);
+  }));
+  syncTreeHaz();
+}
+function buildHazards(h){ HAZ = h; drawHaz(); }
+function drawHaz(){
+  hazG.clearLayers();
+  HAZ.forEach(z => L.polygon(z.ll || (z.ll = decode(z.d)), {renderer:RH, color:/Very High/.test(z.r)?css("--haz-hi"):css("--haz-mod"), weight:1, fillOpacity:.22,
+    dashArray:/buffer/i.test(z.f)?"3 3":null}).bindTooltip(`<b>${esc(z.f)}</b><br>Risk: ${esc(z.r)}`, {className:"tip", sticky:true}).addTo(hazG));
+  syncTreeHaz();
+}
+function syncTreeHaz(){
+  (treeOn && map.getZoom() >= 17) ? map.addLayer(treeG) : map.removeLayer(treeG);
+  hazOn ? map.addLayer(hazG) : map.removeLayer(hazG);
+}
+map.on("zoomend", syncTreeHaz);
+document.getElementById("lyTrees").addEventListener("change", e => { treeOn = e.target.checked; syncTreeHaz(); });
+document.getElementById("lyHaz").addEventListener("change", e => { hazOn = e.target.checked; syncTreeHaz(); });
+[["lyZone","zoning"],["lyParcel","parcels"],["lyBldg","buildings"],["lyEase","easements"]].forEach(([id,n]) =>
+  document.getElementById(id).addEventListener("change", e => { lyOn[n] = e.target.checked; if (n==="parcels") lyOn.kclots = e.target.checked; n==="zoning" ? drawZoning() : refreshLazy(); }));
+document.getElementById("zOpacity").addEventListener("input", drawZoning);
+
+// ---------- filters ----------
+function visible(p){
+  if (!p.m) return false;
+  if (state.jur && p.jur !== state.jur) return false;
+  if (!state.cats.has(p.cat) || !state.phases.has(p.phase) || state.zoff.has(zkey(p)) || !state.terrain.has(tkey(p)) || !state.grades.has(p.grade)) return false;
+  if (p.year && (p.year < state.y0 || p.year > state.y1)) return false;
+  return !state.q || state.q.split(/\s+/).every(t => p._s.includes(t));
+}
+function counts(key, list){ const c={}; list.forEach(p => c[p[key]]=(c[p[key]]||0)+1); return c; }
+function buildChips(){
+  const qok = p => p.m && (!state.jur || p.jur===state.jur) && (p.year>=state.y0 && p.year<=state.y1) && (!state.q || state.q.split(/\s+/).every(t=>p._s.includes(t)));
+  const base = P.filter(p => qok(p) && state.terrain.has(tkey(p)) && state.grades.has(p.grade));
+  const tbase = P.filter(p => qok(p) && state.cats.has(p.cat) && state.phases.has(p.phase) && !state.zoff.has(zkey(p)) && state.grades.has(p.grade));
+  const gbase = P.filter(p => qok(p) && state.cats.has(p.cat) && state.phases.has(p.phase) && !state.zoff.has(zkey(p)) && state.terrain.has(tkey(p)));
+  const gc = {}; gbase.forEach(p => gc[p.grade] = (gc[p.grade]||0)+1);
+  document.getElementById("gradeChips").innerHTML = GRADES.map(k =>
+    `<button class="chip" data-grade="${k}" aria-pressed="${state.grades.has(k)}" title="${esc(GRADEHINT[k])}"><span class="gbadge g-${k}">${k==="none"?"–":k}</span>${k==="none"?"Not graded":""} <span class="n">${gc[k]||0}</span></button>`).join("");
+  const tc = {}; tbase.forEach(p => tc[tkey(p)] = (tc[tkey(p)]||0)+1);
+  document.getElementById("terChips").innerHTML = TERRAIN.filter(k => k!=="Unknown" || tc[k]).map(k =>
+    `<button class="chip" data-ter="${esc(k)}" aria-pressed="${state.terrain.has(k)}" title="${esc(TERHINT[k])}">${esc(k)} <span class="n">${tc[k]||0}</span></button>`).join("");
+  const cc = counts("cat", base.filter(p=>state.phases.has(p.phase)&&!state.zoff.has(zkey(p)))), pc = counts("phase", base.filter(p=>state.cats.has(p.cat)&&!state.zoff.has(zkey(p))));
+  const zc = {}; base.filter(p=>state.cats.has(p.cat)&&state.phases.has(p.phase)).forEach(p => zc[zkey(p)]=(zc[zkey(p)]||0)+1);
+  const zorder = Object.keys(zc).sort((a,b)=>(zc[b]||0)-(zc[a]||0));
+  const shown = zorder.slice(0, 36), hidden = zorder.length - shown.length;
+  document.getElementById("zoneChips").innerHTML = shown.map(k =>
+    `<button class="chip zchip" data-zone="${esc(k)}" aria-pressed="${!state.zoff.has(k)}" title="${esc(k==="none"?"No zone on record":(ZONES[k]?.[0]||k))}"><span class="dot" style="background:${k==="none"?"transparent;border:1px dashed var(--muted)":zcol(k)}"></span>${esc(k==="none"?"No zone":k)} <span class="n">${zc[k]||0}</span></button>`).join("")
+    + (hidden > 0 ? `<span class="note">+${hidden} more codes — pick a jurisdiction or search a code</span>` : "");
+  document.getElementById("catChips").innerHTML = Object.entries(CATS).map(([k,[lab,v]]) =>
+    `<button class="chip" data-cat="${k}" aria-pressed="${state.cats.has(k)}"><span class="dot" style="background:var(${v})"></span>${esc(lab)} <span class="n">${cc[k]||0}</span></button>`).join("");
+  document.getElementById("phChips").innerHTML = PHASES.map(k =>
+    `<button class="chip ${phCls(k)}" data-ph="${esc(k)}" aria-pressed="${state.phases.has(k)}"><span class="dot" style="background:currentColor"></span><span style="color:var(--ink)">${esc(k)}</span> <span class="n">${pc[k]||0}</span></button>`).join("");
+}
+document.getElementById("catChips").addEventListener("click", e => { const b=e.target.closest("[data-cat]"); if(!b) return;
+  const k=b.dataset.cat; state.cats.has(k)?state.cats.delete(k):state.cats.add(k); render(); });
+document.getElementById("phChips").addEventListener("click", e => { const b=e.target.closest("[data-ph]"); if(!b) return;
+  const k=b.dataset.ph; state.phases.has(k)?state.phases.delete(k):state.phases.add(k); render(); });
+document.getElementById("zoneChips").addEventListener("click", e => { const b=e.target.closest("[data-zone]"); if(!b) return;
+  const k=b.dataset.zone; state.zoff.has(k)?state.zoff.delete(k):state.zoff.add(k); render(); drawZoning(); });
+document.getElementById("gradeChips").addEventListener("click", e => { const b=e.target.closest("[data-grade]"); if(!b) return;
+  const k=b.dataset.grade; state.grades.has(k)?state.grades.delete(k):state.grades.add(k); render(); });
+const jsel = document.getElementById("jur");
+jsel.add(new Option(`All King County (${P.filter(p=>p.m).length.toLocaleString("en-US")} sites)`, ""));
+JURS.forEach(j => jsel.add(new Option(`${j} (${P.filter(p=>p.jur===j && p.m).length.toLocaleString("en-US")})`, j)));
+jsel.onchange = () => { state.jur = jsel.value; state.zoff = new Set(); render(); drawZoning();
+  const pts_ = P.filter(p => p.m && (!state.jur || p.jur===state.jur)).map(p => [p.lat,p.lng]);
+  if (pts_.length) map.flyToBounds(L.latLngBounds(pts_).pad(0.05), {duration: matchMedia("(prefers-reduced-motion: reduce)").matches?0:.6}); };
+document.getElementById("inView").onchange = e => { state.inView = e.target.checked; render(); };
+map.on("moveend", () => { if (state.inView) render(); });
+document.getElementById("terChips").addEventListener("click", e => { const b=e.target.closest("[data-ter]"); if(!b) return;
+  const k=b.dataset.ter; state.terrain.has(k)?state.terrain.delete(k):state.terrain.add(k); render(); });
+document.getElementById("zAll").onclick = () => { state.zoff = new Set(); render(); drawZoning(); };
+document.getElementById("zNone").onclick = () => { state.zoff = new Set(P.filter(p => !state.jur || p.jur===state.jur).map(zkey)); Object.keys(ZONES).forEach(z => state.zoff.add(z)); render(); drawZoning(); };
+const y0=document.getElementById("y0"), y1=document.getElementById("y1");
+for (let y=2017;y<=2026;y++){ y0.add(new Option(y,y)); y1.add(new Option(y,y)); }
+y0.value=2017; y1.value=2026;
+y0.onchange = () => { state.y0=+y0.value; if(state.y0>state.y1){state.y1=state.y0;y1.value=state.y0;} render(); };
+y1.onchange = () => { state.y1=+y1.value; if(state.y1<state.y0){state.y0=state.y1;y0.value=state.y1;} render(); };
+document.getElementById("sort").onchange = e => { state.sort=e.target.value; render(); };
+const qnorm = v => v.trim().toUpperCase().replace(/,/g, " ").split(/\s+/).filter(Boolean).map(w => ABBR[w] || w).join(" ").toLowerCase();
+function showHits(v){
+  const box = document.getElementById("addrHits"), hits = /^\s*\d+\s+\S/.test(v) ? addrMatches(v).slice(0, 6) : [];
+  box.innerHTML = hits.map((m, i) => `<button type="button" data-hit="${i}">Go to ${esc(m.label)}<span>${esc(m.jur || "")}${m.kind === "proj" ? " · project site" : " · parcel"}</span></button>`).join("");
+  box.onclick = e => { const b = e.target.closest("[data-hit]"); if (b) openMatch(hits[+b.dataset.hit]); };
+  return hits;
+}
+let qt; document.getElementById("q").addEventListener("input", e => { clearTimeout(qt); qt=setTimeout(()=>{ state.q=qnorm(e.target.value); showHits(e.target.value); render(); },150); });
+document.getElementById("q").addEventListener("keydown", e => { if (e.key !== "Enter") return; const h = showHits(e.target.value); if (h.length) { e.preventDefault(); openMatch(h[0]); } });
+
+function render(){
+  const vis = P.filter(visible);
+  const bnd = map.getBounds(); const listed = state.inView ? vis.filter(p => bnd.contains([p.lat,p.lng])) : vis;
+  pts.clearLayers(); parcels.clearLayers();
+  vis.forEach(p => { pts.addLayer(p.m); if(p.g) parcels.addLayer(p.g); });
+  const n = x => x.toLocaleString("en-US");
+  document.getElementById("sSites").textContent = n(vis.length);
+  document.getElementById("sBld").textContent = n(vis.reduce((a,p)=>a+(p.homes||p.buildings),0));
+  document.getElementById("sUnits").textContent = n(vis.reduce((a,p)=>a+(p.units||0),0));
+  document.getElementById("sActive").textContent = n(vis.filter(p=>p.phase==="Under construction").length);
+  const s = {recent:(a,b)=>(b.first_applied||"").localeCompare(a.first_applied||""), old:(a,b)=>(a.first_applied||"").localeCompare(b.first_applied||""), big:(a,b)=>b.buildings-a.buildings}[state.sort];
+  const LIM = 400, srt = [...listed].sort(s);
+  document.getElementById("list").innerHTML = listed.length ? srt.slice(0, LIM).map(p => {
+    const gc = p.kb ? p.kb[0] : (p.gcs[0]?.name || p.designers[0]?.name || "—");
+    const gb = p.kb && p.kb[1] ? `<span class="gbadge g-${p.kb[1]}" title="Builder grade">${p.kb[1]}</span> ` : "";
+    return `<button class="item" role="listitem" data-pin="${p.pin}"><span class="dot" style="background:var(${CATS[p.cat][1]})"></span>
+      <span><span class="addr">${esc(p.address)}</span> <span class="sub">${esc(p.jur)}</span><br><span class="sub">${esc(CATS[p.cat][0])}${p.buildings>1?` · ${p.buildings} ${p.kc?"homes":"bldgs"}`:""} · ${gb}${esc(gc)}</span><br><span class="pill ${phCls(p.phase)}">${esc(p.phase)}</span></span>
+      <span class="yr">${p.year||""}</span></button>`; }).join("")
+      + (listed.length > LIM ? `<p class="more">Showing ${LIM} of ${listed.length.toLocaleString("en-US")} sites. Pick a jurisdiction, search, or tick “List only sites in view” and zoom in.</p>` : "")
+    : `<p class="note" style="padding:16px">No sites match these filters. Clear the search or turn a type, status or grade back on.</p>`;
+  buildChips();
+}
+const byId = new Map(P.map(p => [p.pin, p]));
+document.getElementById("list").addEventListener("click", e => { const b=e.target.closest("[data-pin]"); if(b) select(byId.get(b.dataset.pin), true); });
+
+// ---------- detail ----------
+let hl;
+function highlight(p){
+  if (hl) map.removeLayer(hl);
+  if (p.kc) { hl = L.circleMarker([p.lat,p.lng], {renderer:RB.hl, radius:14, color:css("--accent"), weight:3, fill:false, interactive:false}).addTo(map); return; }
+  hl = p.poly ? L.polygon(ll(p.poly), {renderer:RB.hl, color:css("--accent"), weight:3, fill:false, interactive:false}).addTo(map)
+              : L.circleMarker([p.lat,p.lng], {renderer:RB.hl, radius:16, color:css("--accent"), weight:3, fill:false, interactive:false}).addTo(map);
+}
+function firmHTML(f, role){
+  const bits = [];
+  if (f.score) bits.push(`<span class="score">Score ${Math.round(f.score)} · #${f.rank} ${role}</span>`);
+  else bits.push(`<span class="note">Not scored (fewer than 2 projects)</span>`);
+  const ln = [];
+  if (f.projects) ln.push(`${f.projects} Shoreline project${f.projects>1?"s":""}`);
+  if (f.li_status) ln.push(`L&I ${esc(f.li_status.toLowerCase())}${f.li_license?" · "+esc(f.li_license):""}`);
+  if (f.li_phone) ln.push(`<span style="user-select:all">${esc(f.li_phone)}</span>`);
+  if (f.g_rating) ln.push(`Google ${esc(f.g_rating)}★ (${esc(String(f.g_reviews||"").replace(/\.0$/,""))})`);
+  if (f.bbb_rating) ln.push(`BBB ${esc(f.bbb_rating)}`);
+  if (f.houzz_rating) ln.push(`Houzz ${esc(f.houzz_rating)}★`);
+  const web = f.g_website ? ` · <a href="${esc(f.g_website)}" target="_blank" rel="noopener">website</a>` : "";
+  return `<div class="firm"><span class="nm">${esc(f.name)}</span>${bits.join("")}<span class="ln">${ln.join(" · ")}${web}</span></div>`;
+}
+function gradeHTML(bl){
+  if (!bl) return '<span class="note">Builder not identified (no sale yet, or sold by an individual).</span>';
+  const [name, g, score, projects, homes, jur, lic, licStatus, licExp, psf, metrics] = bl;
+  return `<div class="firm"><span class="nm">${g?`<span class="gbadge g-${g}">${g}</span> `:""}${esc(name)}</span>
+    <span class="score">${score!=null && score!==""?`Score ${Math.round(score)} / 100`:"Not graded (fewer than 2 projects)"}</span>
+    <span class="ln">${projects} project${projects==1?"":"s"} · ${homes} homes countywide · ${esc(jur)}</span>
+    <span class="ln">L&amp;I: ${lic?`${esc(licStatus)} · ${esc(lic)}${licExp?` · expires ${esc(licExp)}`:""}`:esc(licStatus||"no license match")}${psf?` · median $${Math.round(psf)}/sf`:""}</span>
+    ${metrics?`<span class="note">Graded on: ${esc(metrics)}</span>`:""}</div>`;
+}
+function selectKC(p){
+  const sv = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lng}`;
+  const gm = `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
+  const d = document.getElementById("detail"), n = v => v != null && v !== "" ? Number(v).toLocaleString("en-US") : "—";
+  const tr = (p.tradesTxt||"").split("; ").filter(Boolean);
+  d.innerHTML = `
+    <button class="back" id="back">← All sites</button>
+    <div class="sec"><h2>${esc(p.address)}</h2>
+      <div class="meta"><span class="pill ${phCls(p.phase)}">${esc(p.phase)}</span><span>${esc(p.jur)}</span>
+        <span><span class="dot" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:var(${CATS[p.cat][1]})"></span> ${esc(CATS[p.cat][0])}</span></div></div>
+    <div class="kv">
+      <div><b>${p.homes}</b><span>Homes / buildings</span></div><div><b>${n(p.units)}</b><span>Units</span></div><div><b>${p.year||"—"}</b><span>Year built</span></div>
+      <div><b>${p.sold}</b><span>Sold</span></div><div><b>${fmtK(p.price)}</b><span>Median sale</span></div><div><b>${p.psf?"$"+p.psf:"—"}</b><span>Sale $/sf</span></div></div>
+    <div class="sec"><h3>Property details</h3><div id="propCard"></div></div>
+    <div class="sec"><h3>Site</h3><dl class="site">
+      <dt>Zone</dt><dd>${p.zone?`<span class="zbadge" style="background:${zcol(p.zone)}">${esc(p.zone)}</span> <span class="note">King County Assessor zoning code</span>`:"—"}</dd>
+      <dt>Lot size</dt><dd>${p.lot_sqft?`${n(p.lot_sqft)} sq ft · ${(p.lot_sqft/43560).toFixed(2)} ac`:"—"}${p.pins.length>1?` <span class="note">(${p.pins.length} unit lots)</span>`:""}</dd>
+      <dt>Home size</dt><dd>${p.sqft?`${n(p.sqft)} sq ft median`:"—"}</dd>
+      <dt>Terrain</dt><dd>${p.terrain?`<b>${esc(p.terrain)}</b> · ${p.slope_pct}% average slope`:"—"}</dd>
+    </dl><p class="note">Slope: best-fit plane through 5 USGS 3DEP lidar points per lot (Shoreline lots use about 60). Zoom to 15+ to see the lot outline.</p></div>
+    <div class="sec"><h3>Builder / developer</h3>${gradeHTML(p.kb)}<p class="note">Builder = the company that sold the new home (King County sales records). Grade uses Shoreline's weights; metrics a city doesn't publish are left out and their weight is spread over the rest.</p></div>
+    ${(p.contractor || tr.length || p.cycles!=null || p.speed!=null) ? `<div class="sec"><h3>City permit detail</h3><dl class="site">
+      ${p.contractor?`<dt>Contractor on permit</dt><dd>${esc(p.contractor)}</dd>`:""}
+      ${p.speed!=null?`<dt>Applied → issued</dt><dd>${p.speed} days</dd>`:""}
+      ${p.cycles!=null?`<dt>Review cycles</dt><dd>${p.cycles}</dd>`:""}</dl>
+      ${tr.length?tr.map(t => { const [k, v] = t.split(": "); return `<div class="trade"><b>${esc(k.replace(/_/g," "))}:</b> ${esc(v||"")}</div>`; }).join(""):""}</div>` : ""}
+    <div class="sec"><h3>Timeline</h3><div class="meta"><span>Permit <b style="color:var(--ink);font-family:var(--f-mono)">${esc(p.permit||"—")}</b></span><span>Issued <b style="color:var(--ink)">${esc(p.issued||"—")}</b></span><span>Last sale <b style="color:var(--ink)">${esc(p.last_sale||"—")}</b></span></div></div>
+    <div class="sec"><h3>Open in</h3><div class="links">
+      <a href="${gm}" target="_blank" rel="noopener">Google Maps</a><a href="${sv}" target="_blank" rel="noopener">Street View</a>
+      ${p.pins.slice(0,3).map(pin => `<a href="https://blue.kingcounty.com/Assessor/eRealProperty/Detail.aspx?ParcelNbr=${esc(pin)}" target="_blank" rel="noopener">Parcel ${esc(pin)}</a>`).join("")}</div>
+      <p class="note">Sources: King County Assessor (permits, buildings, sales), ${p.jur==="Seattle"?"Seattle SDCI open data":p.jur==="Bellevue"?"City of Bellevue open data":"city permit portal not yet harvested"}, USGS 3DEP.</p></div>`;
+  document.getElementById("listView").style.display = "none"; d.hidden = false; d.scrollTop = 0;
+  propCard(document.getElementById("propCard"), p.pins, {lat:p.lat, lng:p.lng, addr:p.address, cat:p.cat});
+  document.getElementById("back").onclick = closeDetail;
+}
+function select(p, fly){
+  if (!p) return;
+  state.sel = p; highlight(p);
+  if (p.kc) { if (fly) map.flyTo([p.lat,p.lng], Math.max(map.getZoom(),17), {duration: matchMedia("(prefers-reduced-motion: reduce)").matches?0:.6}); return selectKC(p); }
+  if (fly) map.flyTo([p.lat,p.lng], Math.max(map.getZoom(),18), {duration: matchMedia("(prefers-reduced-motion: reduce)").matches?0:.6});
+  const fmt = d => d || "—";
+  const first = p.permits[0], lastFinal = p.permits.map(x=>x.finaled).filter(Boolean).sort().pop();
+  const days = p.permits.map(x=>x.days).filter(x=>x!=null); const md = days.length ? days.sort((a,b)=>a-b)[Math.floor(days.length/2)] : null;
+  const trades = Object.entries(p.trades);
+  const sv = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${p.lat},${p.lng}`;
+  const gm = `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}`;
+  const d = document.getElementById("detail");
+  d.innerHTML = `
+    <button class="back" id="back">← All sites</button>
+    <div class="sec">
+      <h2>${esc(p.address)}</h2>
+      <div class="meta"><span class="pill ${phCls(p.phase)}">${esc(p.phase)}</span>
+        <span><span class="dot" style="display:inline-block;width:9px;height:9px;border-radius:50%;background:var(${CATS[p.cat][1]})"></span> ${esc(p.cats.map(c=>CATS[c][0]).join(" + "))}</span>
+        <span>Parcel <span class="mono" style="font-family:var(--f-mono)">${esc(p.pin)}</span></span></div>
+    </div>
+    <div class="kv">
+      <div><b>${p.buildings}</b><span>Building permits</span></div>
+      <div><b>${p.units ?? "—"}</b><span>Units (from description)</span></div>
+      <div><b>${md ?? "—"}</b><span>Median days to issue</span></div>
+      <div><b>${p.resub}</b><span>Plan resubmittals</span></div>
+      <div><b>${p.insp}</b><span>Inspections</span></div>
+      <div><b>${p.insp ? Math.round(100*p.fail/p.insp)+"%" : "—"}</b><span>Inspections failed</span></div>
+    </div>
+    <div class="sec"><h3>Property details</h3><div id="propCard"></div></div>
+    <div class="sec"><h3>Site</h3><dl class="site">
+      <dt>Zone</dt><dd>${p.zone ? `<span class="zbadge" style="background:${zcol(p.zone)}">${esc(p.zone)}</span> ${esc(p.zone_desc || ZONES[p.zone]?.[0] || "")}${p.zones_all ? `<br><span class="note">Lot also falls in ${esc(p.zones_all.filter(z=>z!==p.zone).join(", "))}</span>` : ""}` : '<span class="note">Not inside a mapped zone (right-of-way edge)</span>'}</dd>
+      <dt>Lot size</dt><dd>${p.lot_sqft ? `${p.lot_sqft.toLocaleString("en-US")} sq ft · ${(p.lot_sqft/43560).toFixed(2)} ac` : "—"}${p.unit_lot_pin ? ` <span class="note">(unit lot ${esc(p.unit_lot_pin)})</span>` : ""}</dd>
+      <dt>Structures on lot</dt><dd>${p.bldg_count != null ? `${p.bldg_count} mapped outline${p.bldg_count===1?"":"s"}` : "—"}</dd>
+      <dt>Building footprint</dt><dd>${p.footprint_sqft ? `${p.footprint_sqft.toLocaleString("en-US")} sq ft` : "—"}</dd>
+      <dt>Lot coverage</dt><dd>${p.coverage_pct != null ? `${p.coverage_pct}%` : "—"}</dd>
+      <dt>Recorded easements</dt><dd>${p.easements ? Object.entries(p.easements).map(([k,v]) => `${esc(k.toLowerCase().replace(/\b\w/g,c=>c.toUpperCase()))}${v>1?` ×${v}`:""}`).join("<br>") : "None mapped on this lot"}</dd>
+    </dl><p class="note">Building outlines come from the City of Shoreline GIS and can lag the newest construction. Zoom to 16+ to see lot lines and footprints.</p></div>
+    <div class="sec"><h3>Terrain</h3>${p.terrain ? `<dl class="site">
+      <dt>Land</dt><dd><b>${esc(p.terrain)}</b> · ${p.slope_pct}% average slope</dd>
+      <dt>Elevation</dt><dd>${p.elev_min_ft}–${p.elev_max_ft} ft · ${p.relief_ft} ft drop across the lot</dd>
+      <dt>Falls toward</dt><dd>${esc(p.downhill)} (downhill side)</dd>
+      <dt>Slope hazard</dt><dd>${p.slope_hazard ? p.slope_hazard.map(esc).join("<br>") : "None mapped by the city on this lot"}</dd>
+    </dl><p class="note">Slope is a best-fit plane through ${p.samples} USGS 3DEP 1 m lidar elevation points inside the lot. Flat &lt;5%, gentle 5–10%, moderate 10–15%, steep 15–40%.</p>`
+      : '<span class="note">No elevation data for this lot.</span>'}</div>
+    <div class="sec"><h3>Vegetation &amp; trees</h3>${p.cover ? `
+      <div class="coverbar" role="img" aria-label="Land cover on the lot">${Object.entries(p.cover).map(([k,v]) => `<span style="width:${v}%;background:var(${COVER[k]||"--cv-paved"})" title="${esc(k)} ${v}%"></span>`).join("")}</div>
+      <div class="coverlegend">${Object.entries(p.cover).map(([k,v]) => `<span><i style="background:var(${COVER[k]||"--cv-paved"})"></i>${esc(k)} ${v}%</span>`).join("")}</div>` : ""}
+      <dl class="site">
+      <dt>Vegetated</dt><dd>${p.veg_pct != null ? `${p.veg_pct}% of lot (tree canopy ${p.canopy_pct}%)` : "—"}</dd>
+      <dt>Trees on lot</dt><dd>${p.tree_count != null ? (p.tree_count ? `${p.tree_count} detected · tallest ${p.tree_max_ft} ft · median ${p.tree_med_ft} ft` : "None detected") : "—"}</dd>
+      ${p.tree_count ? `<dt>By height</dt><dd>${p.trees_tall} over 50 ft · ${p.trees_mid} at 25–50 ft · ${p.trees_small} under 25 ft</dd>` : ""}
+    </dl><p class="note">Trees: King County 2021 lidar tree points (zoom 17+ to see each crown). Land cover: King County 2023 aerial classification. Both may predate current construction. Tall trees can trigger Shoreline's significant-tree rules; confirm with an arborist survey.</p></div>
+    <div class="sec"><h3>Timeline</h3>
+      <div class="meta"><span>Applied <b style="color:var(--ink)">${fmt(first.applied)}</b></span><span>First issued <b style="color:var(--ink)">${fmt(p.permits.map(x=>x.issued).filter(Boolean).sort()[0])}</b></span><span>Last finaled <b style="color:var(--ink)">${fmt(lastFinal)}</b></span></div></div>
+    <div class="sec"><h3>Designer / applicant</h3>${p.designers.map(f=>firmHTML(f,"designer")).join("") || '<span class="note">Not listed</span>'}</div>
+    <div class="sec"><h3>GC / builder</h3>${p.gcs.map(f=>firmHTML(f,"GC")).join("") || '<span class="note">Not listed (often owner-builder)</span>'}</div>
+    ${p.kb ? `<div class="sec"><h3>Countywide builder grade</h3>${gradeHTML(p.kb)}</div>` : ""}
+    ${p.owners.length ? `<div class="sec"><h3>Owner of record (entity)</h3><div>${esc(p.owners.join(" · "))}</div></div>` : ""}
+    <div class="sec"><h3>Trades on this site</h3>${trades.length ? trades.map(([k,v]) => `<div class="trade"><b>${esc(k)}:</b> ${v.map(s => s.utility?`<span class="util">${esc(s.name)} (utility)</span>`:esc(s.name)+(s.permits>1?` ×${s.permits}`:"")).join(", ")}</div>`).join("") : '<span class="note">No trade permits found on this parcel in the project window.</span>'}</div>
+    <div class="sec"><h3>Building permits</h3><div class="tablewrap"><table>
+      <tr><th>Permit</th><th>Work</th><th>Status</th><th>Applied</th><th>Issued</th><th>Finaled</th><th>Resub.</th></tr>
+      ${p.permits.map(x => `<tr><td><a class="mono" href="${ETRAKIT}${encodeURIComponent(x.no)}" target="_blank" rel="noopener">${esc(x.no)}</a></td><td>${esc(x.desc)}</td><td><span class="${phCls(x.phase)}">${esc(x.status)}</span></td><td>${fmt(x.applied)}</td><td>${fmt(x.issued)}</td><td>${fmt(x.finaled)}</td><td>${x.resub}</td></tr>`).join("")}
+    </table></div></div>
+    <div class="sec"><h3>Open in</h3><div class="links">
+      <a href="${gm}" target="_blank" rel="noopener">Google Maps</a>
+      <a href="${sv}" target="_blank" rel="noopener">Street View</a>
+      <a href="https://blue.kingcounty.com/Assessor/eRealProperty/Detail.aspx?ParcelNbr=${esc(p.pin)}" target="_blank" rel="noopener">King County parcel</a>
+      <a href="${ETRAKIT}${encodeURIComponent(first.no)}" target="_blank" rel="noopener">eTRAKiT permit</a></div>
+      <p class="note">Location: ${esc(p.loc)}${p.poly ? "" : " — parcel was later split, so the pin marks the street address."}</p></div>`;
+  document.getElementById("listView").style.display = "none"; d.hidden = false; d.scrollTop = 0;
+  document.getElementById("back").onclick = closeDetail;
+  propCard(document.getElementById("propCard"), [p.pin, p.unit_lot_pin].filter(Boolean), {lat:p.lat, lng:p.lng, addr:p.address, cat:p.cat, poly:p.poly});
+}
+function closeDetail(){
+  state.sel = null; if (hl) { map.removeLayer(hl); hl = null; }
+  document.getElementById("detail").hidden = true; document.getElementById("listView").style.display = "contents";
+}
+document.addEventListener("keydown", e => { if (e.key==="Escape" && state.sel) closeDetail(); });
+
+// ---------- property card (Zillow/Redfin-style) + exact address search ----------
+// Detail files are published next to the page: d/<cx>_<cy>.json (0.04 deg cells), d/dict.json, d/comps.json
+const DCELL = 0.04, dcache = new Map(); let DICT = null, COMPS = null;
+const getJSON = async u => { if (dcache.has(u)) return dcache.get(u); const pr = fetch(u).then(r => { if (!r.ok) throw new Error(r.status + " " + u); return r.json(); }); dcache.set(u, pr); pr.catch(() => dcache.delete(u)); return pr; };
+const W_ = i => (typeof i === "number" && DICT) ? DICT.words[i] : (i ?? "");
+async function findParcel(pin, lat, lng){
+  DICT = DICT || await getJSON("d/dict.json");
+  const cx = Math.floor(lng / DCELL), cy = Math.floor(lat / DCELL);
+  const order = [[0,0],[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+  for (const [dx,dy] of order) {
+    try { const d = await getJSON(`d/${cx+dx}_${cy+dy}.json`); if (d[pin]) return d[pin]; } catch(e) { /* cell has no file */ }
+  }
+  return null;
+}
+const money = v => v || v === 0 ? "$" + Math.round(v).toLocaleString("en-US") : "—";
+const num_ = v => v || v === 0 ? Number(v).toLocaleString("en-US") : "—";
+function miles(a, b, c, d){ const kx = 69.17 * Math.cos(a * Math.PI / 180); return Math.hypot((d - b) * kx, (c - a) * 69.05); }
+function bobj(arr){ const o = {}; DICT.bcols.forEach((c, i) => o[c] = arr[i]); ["grade","cond","heat","fuel"].forEach(k => o[k] = W_(o[k])); return o; }
+function pct(s, q){ const a = [...s].sort((x,y)=>x-y); if (!a.length) return null; const i = (a.length - 1) * q, lo = Math.floor(i); return a[lo] + (a[Math.ceil(i)] - a[lo]) * (i - lo); }
+async function compsNear(lat, lng, sqft, cat){
+  COMPS = COMPS || await getJSON("d/comps.json");
+  const since = String(new Date().getFullYear() - 2) + "-" + String(new Date().getMonth() + 1).padStart(2, "0");
+  let near = COMPS.map(c => ({c, d: miles(lat, lng, c[1]/1e5, c[0]/1e5)})).filter(x => x.d <= 1 && x.c[5] >= since && x.d > 0.005);
+  const same = near.filter(x => cat == null || x.c[6] === cat);
+  if (same.length >= 5) near = same;
+  near.sort((a,b) => a.d - b.d); near = near.slice(0, 10);
+  const psf = near.map(x => x.c[3]);
+  return {near, med: pct(psf, .5), lo: pct(psf, .25), hi: pct(psf, .75)};
+}
+const CATIDX = {"NEW SFR":0, "TOWNHOUSE":1, "SMALL MULTIFAMILY":2, "DADU":3};
+async function propCard(el, pins, ctx){
+  el.innerHTML = `<div class="note">Loading property records…</div>`;
+  let recs;
+  try { recs = await Promise.all(pins.map(pin => findParcel(pin, ctx.lat, ctx.lng))); }
+  catch(e){ el.innerHTML = `<div class="note">Property records could not be loaded (${esc(e.message)}). Reload the page to try again.</div>`; return; }
+  let found = pins.map((pin, i) => [pin, recs[i]]).filter(([, r]) => r);
+  if (!found.length && LY.parcels) {
+    // parent parcel was split into unit lots after permitting: use today's parcels inside the old lot (or under the pin)
+    const ring = ctx.poly ? ctx.poly.map(([x, y]) => [y, x]) : null;
+    const cands = LY.parcels.f.filter(f => { const c = [(f.b[0] + f.b[2]) / 2, (f.b[1] + f.b[3]) / 2];
+      return ring ? inRing(c, ring) : inFeature([ctx.lat, ctx.lng], f); }).slice(0, 30);
+    const more = await Promise.all(cands.map(f => findParcel(f.a[0], ctx.lat, ctx.lng)));
+    found = cands.map((f, i) => [f.a[0], more[i]]).filter(([, r]) => r);
+  }
+  if (!found.length) { el.innerHTML = `<div class="note">No King County Assessor record was found for this parcel.</div>`; return; }
+  const pick = found.length > 1 ? `<label class="label" for="pcPick">Unit lot / parcel</label> <select id="pcPick">${found.map(([pin, r], i) => {
+      const a = r.b && r.b[0] ? r.b[0][1] : pin; return `<option value="${i}">${esc(a)} · ${esc(pin)}</option>`; }).join("")}</select>` : "";
+  el.innerHTML = `${pick}<div id="pcBody"></div>`;
+  const show = i => renderCard(document.getElementById("pcBody"), found[i][0], found[i][1], ctx);
+  if (found.length > 1) document.getElementById("pcPick").onchange = e => show(+e.target.value);
+  show(0);
+}
+async function renderCard(el, pin, r, ctx){
+  const B = (r.b || []).map(bobj), b0 = B[0] || {};
+  const sqft = B.reduce((a, b) => a + (b.sqft || 0), 0), beds = B.reduce((a, b) => a + (b.beds || 0), 0);
+  const baths = B.reduce((a, b) => a + (b.bf || 0) + .75 * (b.b34 || 0) + .5 * (b.bh || 0), 0);
+  const yb = Math.max(0, ...B.map(b => b.yb || 0)) || null;
+  const sales = (r.s || []).map(s => ({d:s[0], price:s[1], inst:W_(s[2]), reason:W_(s[3]), ptype:W_(s[4]), sco:s[5], bco:s[6]}));
+  const lastSale = sales.find(s => s.price > 1000);
+  const av = r.av ? {yr:r.av[0], land:r.av[1], imps:r.av[2], tland:r.av[3], timps:r.av[4], stat:r.av[5], newc:r.av[6]} : (r.val ? {yr:"", land:r.val[0], imps:r.val[1]} : null);
+  const addr = b0.addr || ctx.addr || pin;
+  const cat = ctx.cat != null ? CATIDX[ctx.cat] : (B.length > 1 ? 3 : (r.lot && r.lot < 2600 ? 1 : 0));
+  const cp = await compsNear(ctx.lat, ctx.lng, sqft, cat);
+  const isNew = yb && yb >= 2017;
+  const est = isNew && cp.med && sqft ? {v: cp.med * sqft, lo: cp.lo * sqft, hi: cp.hi * sqft, how: `${cp.near.length} nearby new-home sales, median $${Math.round(cp.med)}/sf × ${num_(sqft)} sf`} : null;
+  const headline = est ? est.v : (av ? (av.land || 0) + (av.imps || 0) : null);
+  const zl = encodeURIComponent(addr.replace(/\s+\d{5}$/, "") + " " + (W_(r.j) || "") + " WA");
+  const chip = (k, v) => v && v !== "—" ? `<div><b>${v}</b><span>${k}</span></div>` : "";
+  const row = (k, v) => v || v === 0 ? `<dt>${esc(k)}</dt><dd>${v}</dd>` : "";
+  el.innerHTML = `
+    <div class="pc-hero">
+      <div class="pc-price">${headline ? money(headline) : "—"}</div>
+      <div class="note">${est ? `Estimate · range ${money(est.lo)}–${money(est.hi)} · ${esc(est.how)}` : av ? `King County assessed value${av.yr ? " for " + esc(av.yr) : ""} (land + improvements). Not a market estimate.` : "No value on record"}</div>
+      <div class="pc-addr">${esc(addr)}${r.j ? ` · ${esc(W_(r.j))}` : ""}</div>
+      <div class="pc-chips">${chip("beds", beds || "")}${chip("baths", baths ? String(+baths.toFixed(2)) : "")}${chip("sq ft", sqft ? num_(sqft) : "")}${chip("lot sq ft", r.lot ? num_(r.lot) : "")}${chip("built", yb || "")}</div>
+    </div>
+    <div class="kv">
+      <div><b>${esc(W_(r.use)) || "—"}</b><span>Present use</span></div>
+      <div><b>${lastSale ? money(lastSale.price) : "—"}</b><span>Last sold ${lastSale ? esc(lastSale.d) : ""}</span></div>
+      <div><b>${lastSale && sqft && isNew ? "$" + Math.round(lastSale.price / sqft) : "—"}</b><span>Price / sq ft</span></div>
+      <div><b>${av ? money((av.land||0) + (av.imps||0)) : "—"}</b><span>Assessed ${av && av.yr ? esc(av.yr) : ""}</span></div>
+      <div><b>${r.z ? esc(W_(r.z)) : "—"}</b><span>Zoning</span></div>
+      <div><b>${B.length || 0}</b><span>Buildings on parcel</span></div></div>
+    <details class="pc" open><summary>Facts &amp; features</summary>
+      ${B.length ? B.map((b, i) => `<div class="pc-sub">${B.length > 1 ? `Building ${b.no}${b.addr ? " · " + esc(b.addr) : ""}` : "Home"}</div><dl class="site">
+        ${row("Bedrooms", b.beds)}${row("Bathrooms", [b.bf ? `${b.bf} full` : "", b.b34 ? `${b.b34} ¾` : "", b.bh ? `${b.bh} half` : ""].filter(Boolean).join(" · "))}
+        ${row("Living area", b.sqft ? num_(b.sqft) + " sq ft" : "")}
+        ${row("Floors", [b.f1 ? `1st ${num_(b.f1)}` : "", b.fh ? `half ${num_(b.fh)}` : "", b.f2 ? `2nd ${num_(b.f2)}` : "", b.fu ? `upper ${num_(b.fu)}` : ""].filter(Boolean).join(" · ") + (b.stories ? ` · ${b.stories} stories` : ""))}
+        ${row("Basement", b.bsmt ? `${num_(b.bsmt)} sq ft${b.fbsmt ? `, ${num_(b.fbsmt)} finished` : ""}${b.daylight ? " · daylight" : ""}` : "")}
+        ${row("Garage", (b.gar_att || b.gar_bsmt) ? [b.gar_att ? `attached ${num_(b.gar_att)} sq ft` : "", b.gar_bsmt ? `basement ${num_(b.gar_bsmt)} sq ft` : ""].filter(Boolean).join(" · ") : "None recorded")}
+        ${row("Porch / deck", [b.porch_open ? `open porch ${num_(b.porch_open)}` : "", b.porch_encl ? `enclosed porch ${num_(b.porch_encl)}` : "", b.deck ? `deck ${num_(b.deck)}` : ""].filter(Boolean).join(" · "))}
+        ${row("Heating", [b.heat, b.fuel].filter(Boolean).join(" · "))}${row("Fireplaces", b.fp || "")}
+        ${row("Year built", b.yb ? b.yb + (b.yr ? ` · renovated ${b.yr}` : "") : "")}${row("Building grade", esc(b.grade))}${row("Condition", esc(b.cond))}
+        ${row("Exterior brick / stone", b.brick ? b.brick + "%" : "")}${row("Construction", b.complete && b.complete < 100 ? `${b.complete}% complete at last assessment` : "")}
+        ${row("Units", b.units > 1 ? b.units : "")}</dl>`).join("") : `<p class="note">No residential building on record (vacant land, commercial, or condo).</p>`}
+      <div class="pc-sub">Lot &amp; site</div><dl class="site">
+        ${row("Lot size", r.lot ? `${num_(r.lot)} sq ft · ${(r.lot / 43560).toFixed(2)} ac` : "")}${row("Zoning", r.z ? esc(W_(r.z)) : "")}${row("Property type", esc(W_(r.type)))}
+        ${row("Legal", r.plat ? esc(r.plat) : "")}${row("Section-Township-Range", r.str ? esc(r.str) : "")}${row("Levy code", r.levy ? esc(r.levy) : "")}
+        ${(r.si || []).map(([k, v]) => row(W_(k), esc(W_(v)))).join("")}
+        ${row("Views", (r.v || []).map(([k, v]) => `${esc(W_(k))} (${esc(String(W_(v)).toLowerCase())})`).join(", "))}
+        ${row("Highest & best use", r.hbu ? [W_(r.hbu[0]) ? "If vacant: " + esc(W_(r.hbu[0]).toLowerCase()) : "", W_(r.hbu[1]) ? "As improved: " + esc(W_(r.hbu[1]).toLowerCase()) : ""].filter(Boolean).join(" · ") : "")}
+      </dl></details>
+    <details class="pc" open><summary>Price &amp; sale history</summary>${sales.length ? `<div class="tablewrap"><table>
+      <tr><th>Date</th><th>Event</th><th>Price</th><th>$/sf</th></tr>
+      ${sales.map(s => `<tr><td>${esc(s.d)}</td><td>${esc(s.price > 1000 ? "Sold" : "Transfer")}${s.inst ? `<br><span class="note">${esc(s.inst)}${s.reason && s.reason !== "None" ? " · " + esc(s.reason) : ""}${s.sco ? " · seller: company" : ""}${s.bco ? " · buyer: company" : ""}</span>` : ""}</td><td>${s.price > 1000 ? money(s.price) : "—"}</td><td>${s.price > 1000 && sqft && s.d >= String(yb || 0) ? "$" + Math.round(s.price / sqft) : "—"}</td></tr>`).join("")}
+      </table></div><p class="note">From King County excise-tax records. Buyer and seller names are not shown; "company" marks an LLC, corporation or builder.</p>` : `<p class="note">No recorded sales.</p>`}</details>
+    <details class="pc"><summary>Public tax &amp; assessed value</summary>${av ? `<dl class="site">
+      ${row("Assessment year", esc(av.yr || "current"))}${row("Land", money(av.land))}${row("Improvements", money(av.imps))}${row("Total", money((av.land||0) + (av.imps||0)))}
+      ${av.tland != null ? row("Taxable value", money((av.tland||0) + (av.timps||0))) : ""}${av.stat ? row("Tax status", av.stat === "T" ? "Taxable" : av.stat === "X" ? "Exempt" : esc(av.stat)) : ""}
+      ${av.newc ? row("New construction", "Flagged this year") : ""}</dl><p class="note">King County Assessor, appraised value for the current bill year.</p>` : `<p class="note">No assessed value on record.</p>`}</details>
+    <details class="pc"><summary>Permit history (${(r.p || []).length})</summary>${r.p && r.p.length ? `<div class="tablewrap"><table>
+      <tr><th>Permit</th><th>Type</th><th>Issued</th><th>Value</th><th>Status</th></tr>
+      ${r.p.map(x => `<tr><td class="mono">${esc(x[0])}</td><td>${esc(W_(x[1]))}${x[5] ? `<br><span class="note">${esc(x[5])}</span>` : ""}</td><td>${esc(x[2])}</td><td>${x[3] ? money(x[3]) : "—"}</td><td>${esc(W_(x[4]))}</td></tr>`).join("")}
+      </table></div>` : `<p class="note">No permits in the Assessor's file.</p>`}</details>
+    <details class="pc" open><summary>Nearby new-construction sales</summary>${cp.near.length ? `<div class="tablewrap"><table>
+      <tr><th>Address</th><th>Mi</th><th>Sold</th><th>Price</th><th>Sq ft</th><th>$/sf</th></tr>
+      ${cp.near.map(({c, d}) => `<tr><td>${esc(c[8])}</td><td>${d.toFixed(2)}</td><td>${esc(c[5])}</td><td>${money(c[2] * 1000)}</td><td>${num_(c[4])}</td><td>$${c[3]}</td></tr>`).join("")}
+      </table></div><p class="note">Homes built 2017+ that sold in the last 24 months within 1 mile${cat != null ? ", same product type where 5+ exist" : ""}. Median $${Math.round(cp.med)}/sf (middle half $${Math.round(cp.lo)}–$${Math.round(cp.hi)}).</p>` : `<p class="note">No new-construction sales within 1 mile in the last 24 months.</p>`}</details>
+    <div class="sec"><h3>See it</h3><div class="links">
+      <a href="https://blue.kingcounty.com/Assessor/eRealProperty/Detail.aspx?ParcelNbr=${esc(pin)}" target="_blank" rel="noopener">County record &amp; photos</a>
+      <a href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${ctx.lat},${ctx.lng}" target="_blank" rel="noopener">Street View</a>
+      <a href="https://www.zillow.com/homes/${zl}_rb/" target="_blank" rel="noopener">Zillow</a>
+      <a href="https://www.redfin.com/search?q=${zl}" target="_blank" rel="noopener">Redfin</a>
+      <a href="https://www.google.com/maps/search/?api=1&query=${ctx.lat},${ctx.lng}" target="_blank" rel="noopener">Google Maps</a></div>
+      <p class="note">Parcel ${esc(pin)}. Facts, sales, permits and values: King County Assessor extracts (October 2026). Listing photos and asking prices live on the linked sites.</p></div>`;
+}
+// open a property from a clicked parcel (Shoreline lot lines) or address search
+function openParcel(pin, lat, lng, addr){
+  state.sel = {pin, lat, lng, parcel:true};
+  if (hl) map.removeLayer(hl);
+  hl = L.circleMarker([lat, lng], {renderer:RB.hl, radius:14, color:css("--accent"), weight:3, fill:false, interactive:false}).addTo(map);
+  const d = document.getElementById("detail");
+  d.innerHTML = `<button class="back" id="back">← All sites</button><div class="sec"><h2>${esc(addr || "Parcel " + pin)}</h2></div><div id="propCard"></div>`;
+  document.getElementById("listView").style.display = "none"; d.hidden = false; d.scrollTop = 0;
+  document.getElementById("back").onclick = closeDetail;
+  propCard(document.getElementById("propCard"), [pin], {lat, lng, addr});
+}
+// ---------- exact address search ----------
+let ADDR = null;
+function buildAddrIndex(){
+  ADDR = new Map();
+  const add = (key, item) => { if (!key || !/^\d/.test(key)) return; (ADDR.get(key) || ADDR.set(key, []).get(key)).push(item); };
+  P.forEach(p => { if (p.m) add(normAddr(p.address), {kind:"proj", p, label:p.address, jur:p.jur}); });
+  (LY.parcels?.f || []).forEach(f => { const [pin, a] = f.a; if (!a || !pin) return;
+    add(normAddr(a), {kind:"parcel", pin, label:a, jur:"Shoreline", f}); });
+}
+function addrMatches(q){
+  if (!ADDR) buildAddrIndex();
+  const k = normAddr(q); if (!/^\d+\s+\S/.test(k)) return [];
+  const exact = ADDR.get(k) || [];
+  if (exact.length) return exact;
+  const out = []; for (const [key, items] of ADDR) { if (key.startsWith(k + " ") || key === k) out.push(...items); if (out.length > 8) break; }
+  return out;
+}
+function openMatch(m){
+  if (m.kind === "proj") { select(m.p, true); return; }
+  const c = L.latLngBounds(m.f.ll.flat()).getCenter();
+  map.flyTo(c, 19, {duration: matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : .6});
+  openParcel(m.pin, c.lat, c.lng, m.label);
+}
+
+function buildLegend(){
+  document.getElementById("legend").innerHTML = Object.values(CATS).map(([l,v]) => `<div><i style="background:var(${v})"></i>${esc(l)}</div>`).join("")
+    + `<div><i class="ring"></i>Under construction</div><div><span class="gbadge g-A">A</span>–<span class="gbadge g-F">F</span>&nbsp;builder grade (in list)</div><div><i style="background:var(--bldg);border-radius:2px"></i>Building outline</div><div><i style="background:var(--tree);opacity:.7"></i>Tree (lidar)</div><div class="note">Zone colors: see Zone code filter</div>`;
+}
+drawBase(); buildLegend(); render(); zoomLayers();
+document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", loadLayers) : loadLayers();
+const mq = matchMedia("(prefers-color-scheme: dark)"); mq.addEventListener?.("change", restyle);
+new MutationObserver(restyle).observe(document.documentElement, {attributes:true, attributeFilter:["data-theme"]});
+</script>
