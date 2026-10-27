@@ -180,7 +180,7 @@ jurisdiction, grade, type, status, zone, terrain and year filters, moved into th
 | 24. Site-fit facts | `python kc/kc_site_fit.py [ZIP ...]` (~10 min for 108k parcels) | `data/kc/county_out/s/` → publish as `s/` |
 | 25. Map | `python kc/kc_fit_patch.py <page>` then `python kc/kc_apply_patch.py <page> kc/fit_patch.json` (after the clicks patch) | site-fit filters, ZIP outlines |
 
-Defaults to 13 ZIPs: 98155 98133 98177 98125 98117 98103 98105 98195 98112 98102 98109 98119 98199.
+Defaults to 14 ZIPs: 98155 98133 98177 98125 98117 98103 98105 98195 98112 98102 98109 98119 98199 98115.
 
 New filters, each understood in plain words:
 - Lot coverage at most N%.
@@ -205,7 +205,7 @@ How the facts are made:
 
 | Step | Command | Output |
 |---|---|---|
-| 26. Gather | `python kc/kc_target_gather.py` (13 target ZIPs; ~2 min) | `data/kc/target/parcels.pkl`, `sales.pkl` |
+| 26. Gather | `python kc/kc_target_gather.py` (14 target ZIPs; ~2 min) | `data/kc/target/parcels.pkl`, `sales.pkl` |
 | 27. Score | `python kc/kc_target_score.py` (after `kc_site_fit.py`) | `data/kc/target/targets.json`, `targets.csv` |
 | 28. List + map data | `python kc/kc_target_page.py` | `target-list.html` (publish with `downloads`), `nr-target-list.csv`, `data/kc/county_out/t/targets.gz.txt` → publish as `t/` |
 | 29. Map layer | `python kc/kc_target_patch.py <page>` then `python kc/kc_apply_patch.py <page> kc/target_patch.json` (after the fit patch) | Target list card + layer |

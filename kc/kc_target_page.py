@@ -48,7 +48,7 @@ th button[data-dir="asc"]::after{{content:"▲";font-size:9px}} th button[data-d
 </style>
 <main class="wrap">
 <header>
-  <div class="eyebrow">Off-market target list · 13 north Seattle &amp; Shoreline ZIPs · King County records, October 2026</div>
+  <div class="eyebrow">Off-market target list · 14 north Seattle &amp; Shoreline ZIPs · King County records, October 2026</div>
   <h1>NR lots 7,000+ sf, long-term owners, corner or alley, tested with the 70% rule</h1>
   <div class="meta"><span>{len(J["rows"]):,} lots scored</span><span>{tiers.get("Qualifies at market", 0)} qualify at today's likely price</span><span>{tiers.get("Qualifies at ≤15% off", 0)} at up to 15% off</span><span>{tiers.get("Stretch (15–25% off)", 0)} stretch (15–25% off)</span></div>
 </header>
@@ -64,7 +64,7 @@ th button[data-dir="asc"]::after{{content:"▲";font-size:9px}} th button[data-d
     <div class="row"><span class="lab">Plan</span><span id="f-plan"></span></div>
     <div class="row"><span class="lab">Access</span><span id="f-acc"></span></div>
     <div class="row"><span class="lab">Where</span>
-      <label class="sub" for="f-zip">ZIP</label><select id="f-zip"><option value="">All 13 ZIPs</option></select>
+      <label class="sub" for="f-zip">ZIP</label><select id="f-zip"><option value="">All 14 ZIPs</option></select>
       <label class="sub" for="f-q">Search</label><input id="f-q" type="search" placeholder="Street, PIN or note">
       <label class="sub" style="display:flex;gap:6px;align-items:center"><input id="f-topo" type="checkbox"> Hide lots with a slope or noise flag</label></div>
     <div class="row"><span class="count" id="count" aria-live="polite"></span><button type="button" class="dl" id="csv" hidden>Download CSV of these</button></div>

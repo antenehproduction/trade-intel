@@ -1,11 +1,11 @@
-"""Target list, step 1: every parcel in the 13 target ZIPs with lot, zoning, house, assessed value and sale
+"""Target list, step 1: every parcel in the 14 target ZIPs with lot, zoning, house, assessed value and sale
 history, plus all arm's-length residential sales nearby since July 2024 (for value calibration). Run with cwd = kit dir:  python kc/kc_target_gather.py [out dir, default data/kc/target/]
 Writes <out>/parcels.pkl and <out>/sales.pkl. No owner or taxpayer names are read."""
 import glob, json, math, os, sys
 import pandas as pd
 
 OUT = sys.argv[1] if len(sys.argv) > 1 else "data/kc/target/"; os.makedirs(OUT, exist_ok=True)
-ZIPS = set("98155 98133 98177 98125 98117 98103 98105 98195 98112 98102 98109 98119 98199".split())
+ZIPS = set("98155 98133 98177 98125 98117 98103 98105 98195 98112 98102 98109 98119 98199 98115".split())
 SRC = "data/kc_assessor/csv/"
 LAT, LNG = 47.71442, -122.30481          # 11715 23rd Ave NE (PIN 2826049112)
 KX = math.cos(math.radians(LAT)) * 69.17
@@ -20,7 +20,7 @@ for f in glob.glob("data/kc/county_parcels/*.json"):
         d = math.hypot((x - LNG) * KX, (y - LAT) * 69.05)
         if r[2] in ZIPS: rows.append(dict(pin=r[0], addr=r[1], zip=r[2], city=r[3], lat=y, lng=x, mi=d))
 P = pd.DataFrame(rows).drop_duplicates("pin").set_index("pin")
-print("parcels in the 13 ZIPs", len(P), flush=True)
+print("parcels in the 14 ZIPs", len(P), flush=True)
 
 lk = R("EXTR_LookUp.csv"); lk.columns = ["t", "i", "d"]; lk = lk.apply(lambda c: c.str.strip())
 LU = {(t, i): d for t, i, d in lk.itertuples(index=False)}

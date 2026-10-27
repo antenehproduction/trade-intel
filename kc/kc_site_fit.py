@@ -20,7 +20,7 @@ import shapely
 from shapely.geometry import Polygon, Point, LineString
 from shapely.strtree import STRtree
 
-ZIPS = sys.argv[1:] or "98155 98133 98177 98125 98117 98103 98105 98195 98112 98102 98109 98119 98199".split()
+ZIPS = sys.argv[1:] or "98155 98133 98177 98125 98117 98103 98105 98195 98112 98102 98109 98119 98199 98115".split()
 Z = set(ZIPS)
 SRC, OSM, OUT = "data/kc_assessor/csv/", "data/kc/osm/", "data/kc/county_out/s/"
 os.makedirs(OUT, exist_ok=True)

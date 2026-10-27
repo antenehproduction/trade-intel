@@ -66,7 +66,7 @@ PLAT = 60_000                                       # short plat fees, survey, l
 
 # ---------- funnel ----------
 f = {}
-x = P[P.zone.str.startswith("NR", na=False)]; f["NR zone (13 ZIPs)"] = len(x)
+x = P[P.zone.str.startswith("NR", na=False)]; f["NR zone (14 ZIPs)"] = len(x)
 x = x[x.lot >= 7000]; f["lot 7,000+ sf"] = len(x)
 x = x[(x.nb.fillna(0) >= 1) & (x.taxstat != "X") & ~x.use.str.contains("Vacant|Exempt|Church|School|Park|Utility", na=False)]; f["has a house (not vacant / exempt)"] = len(x)
 multi = x[(x.nb > 1) | (x.units > 1)]

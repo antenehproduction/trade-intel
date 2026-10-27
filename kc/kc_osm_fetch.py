@@ -5,7 +5,7 @@ Writes only geometry and tags needed here (building outlines; stop/station point
 import glob, json, os, sys, time
 import requests
 
-ZIPS = sys.argv[1:] or "98155 98133 98177 98125 98117 98103 98105 98195 98112 98102 98109 98119 98199".split()
+ZIPS = sys.argv[1:] or "98155 98133 98177 98125 98117 98103 98105 98195 98112 98102 98109 98119 98199 98115".split()
 OUT = "data/kc/osm/"
 URLS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"]
 os.makedirs(OUT, exist_ok=True)

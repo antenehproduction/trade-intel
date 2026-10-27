@@ -32,12 +32,12 @@ CRITERIA = {
     "hard_cost_owner_sf": 230,
 }
 
-# the 13 ZIPs the deal system hunts in (owner, 2026-10-26); the kc/ target-list and site-fit scripts default to the same list
-TARGET_ZIPS = ("98155", "98133", "98177", "98125", "98117", "98103", "98105", "98195", "98112", "98102", "98109", "98119", "98199")
+# the ZIPs the deal system hunts in (owner, 2026-10-26; 98115 added the same day); the kc/ target-list and site-fit scripts default to the same list
+TARGET_ZIPS = ("98155", "98133", "98177", "98125", "98117", "98103", "98105", "98195", "98112", "98102", "98109", "98119", "98199", "98115")
 
 # sale price / 2026 assessed value, median of arm's-length sales since Jan 2025 (kc_target_score.py, Oct 2026)
 ZIP_SALE_RATIO = {"98102": 1.061, "98103": 1.09, "98105": 1.063, "98109": 1.068, "98112": 1.121, "98117": 1.088, "98119": 1.109,
-                  "98125": 1.067, "98133": 1.054, "98155": 1.071, "98177": 1.115, "98199": 1.112}
+                  "98125": 1.067, "98133": 1.054, "98155": 1.071, "98177": 1.115, "98199": 1.112, "98115": 1.108}
 SALE_RATIO_DEFAULT = 1.084
 
 # HUD Small Area Fair Market Rents by ZIP and bedrooms: the rent floor check in SOP 2. Add a ZIP when a study needs it.
@@ -49,7 +49,7 @@ HUD_SAFMR = {
     "98105": {0: 2300, 1: 2390, 2: 2800, 3: 3650, 4: 4340}, "98195": {0: 2290, 1: 2380, 2: 2790, 3: 3640, 4: 4330},
     "98112": {0: 2170, 1: 2260, 2: 2640, 3: 3440, 4: 4100}, "98102": {0: 2490, 1: 2590, 2: 3030, 3: 3950, 4: 4700},
     "98109": {0: 2850, 1: 2970, 2: 3470, 3: 4520, 4: 5380}, "98119": {0: 2250, 1: 2340, 2: 2740, 3: 3570, 4: 4250},
-    "98199": {0: 2470, 1: 2570, 2: 3010, 3: 3920, 4: 4670},
+    "98199": {0: 2470, 1: 2570, 2: 3010, 3: 3920, 4: 4670}, "98115": {0: 2420, 1: 2520, 2: 2950, 3: 3850, 4: 4580},
 }
 HUD_SAFMR_SOURCE = "HUD FY2027 Small Area FMR (via https://fairmarketrentmap.com/zip/<zip>)"
 
