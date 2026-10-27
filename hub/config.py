@@ -1,0 +1,100 @@
+"""Deal system settings.
+
+CRITERIA mirrors the "Investment criteria" table of the Deal System Plan & SOP
+(https://claude.ai/artifact/YVYu7RHbry5cQi9eF6G1Ck). Change the doc first, then this file.
+LAYERS is the data hub's registry of public map layers (Phase 1): each entry says where the layer lives,
+which city it covers, what to measure on a lot, and which fields may be read. Fields are an allow-list:
+no layer is ever read for personal names (Shoreline's easement layer has grantor/grantee; they are not listed).
+"""
+import os
+
+KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(KIT, "data")
+HUB = os.path.join(DATA, "hub")
+DOC_URL = "https://claude.ai/artifact/YVYu7RHbry5cQi9eF6G1Ck"
+UA = {"User-Agent": "kc-trade-intel/1.0 (deal research; public records)"}
+
+CRITERIA = {
+    "profit_min_net": 250_000,        # build-to-sell, split-and-sell
+    "profit_min_roc": 0.20,
+    "rule70_low": 0.65,               # purchase + all work at most 65-70% of finished value (owner, 2026-10-26)
+    "rule70_high": 0.70,
+    "keeper_cushion_mo": 500,         # rent covers payment + tax + insurance + $500
+    "appreciation_yr": 0.07,          # values roughly double in 10 years
+    "construction_ltc": 0.90,
+    "construction_ltv": 0.85,
+    "hold_ltv": 0.75,
+    "hold_dscr": 1.30,                # owner, 2026-10-26 (was 1.20)
+    "lot_min_sf": 7_000,
+    "owner_years_min": 20,
+    "max_likely_price": 1_500_000,
+    "hard_cost_hired_sf": 260,
+    "hard_cost_owner_sf": 230,
+}
+
+# sale price / 2026 assessed value, median of arm's-length sales since Jan 2025 (kc_target_score.py, Oct 2026)
+ZIP_SALE_RATIO = {"98102": 1.061, "98103": 1.09, "98105": 1.063, "98109": 1.068, "98112": 1.121, "98117": 1.088, "98119": 1.109,
+                  "98125": 1.067, "98133": 1.054, "98155": 1.071, "98177": 1.115, "98199": 1.112}
+SALE_RATIO_DEFAULT = 1.084
+
+SEA = "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/"
+SHO = "https://gis.shorelinewa.gov/server/rest/services/"
+KCG = "https://gismaps.kingcounty.gov/arcgis/rest/services/"
+FEMA = "https://hazards.fema.gov/arcgis/rest/services/public/NFHL/MapServer/28"
+DEM = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/getSamples"
+
+# kind: zone  = zones touching the lot, with the share of the lot in each
+#       area  = share of the lot covered (critical areas, walksheds, easements)
+#       near  = features within near_m metres of the lot: count + closest distance
+#       crowns = 2021 tree crowns over the lot (height, spread)
+#       small_rings = the service draws the areas as small rings inside one region-wide ring; read only the small ones
+L = lambda key, group, label, city, url, kind, fields="", near_m=0, **kw: dict(key=key, group=group, label=label, city=city, url=url, kind=kind,
+                                                                               fields=fields, near_m=near_m, **kw)
+LAYERS = [
+    # ---------- Seattle ----------
+    L("sea_zoning", "zoning", "Zoning (Seattle)", "Seattle", SEA + "Current_Land_Use_Zoning_Detail_2/FeatureServer/0", "zone", "ZONING,CLASS_DESC,MHA,OVERLAY,HISTORIC,SHORELINE"),
+    L("sea_village", "zoning", "Urban center / village", "Seattle", SEA + "Urban_Centers_and_Villages_Growth_Monitoring/FeatureServer/0", "area", "UV_NAME,TYPE_NAME"),
+    L("sea_steep", "critical", "Steep slope (ECA)", "Seattle", SEA + "Environmentally_Critical_Areas_Steep_Slope/FeatureServer/9", "area"),
+    L("sea_pslide", "critical", "Potential slide area (ECA)", "Seattle", SEA + "Environmentally_Critical_Areas_Potential_Slide_Areas/FeatureServer/7", "area"),
+    L("sea_kslide", "critical", "Known slide, affected property (ECA)", "Seattle", SEA + "Environmentally_Critical_Areas_Known_Slides/FeatureServer/1", "area", "YEAR_"),
+    L("sea_wetland", "critical", "Wetland (ECA)", "Seattle", SEA + "Environmentally_Critical_Areas_Wetlands/FeatureServer/10", "area", "CATEGORY"),
+    L("sea_riparian", "critical", "Riparian corridor (ECA)", "Seattle", SEA + "Environmentally_Critical_Areas_Riparian_Corridors/FeatureServer/8", "area"),
+    L("sea_flood", "critical", "Flood-prone area (ECA)", "Seattle", SEA + "ECA_Flood_Prone_Areas/FeatureServer/0", "area"),
+    L("sea_liquefaction", "critical", "Liquefaction-prone area (ECA)", "Seattle", SEA + "ECA_Liquefaction_Prone_Areas/FeatureServer/5", "area"),
+    L("sea_peat", "critical", "Peat settlement-prone area (ECA)", "Seattle", SEA + "ECA_Peat_Settlement_Prone_Areas/FeatureServer/6", "area"),
+    L("sea_mts", "transit", "Major transit stop, half-mile walkshed", "Seattle", SEA + "Major_Transit_Stop_Half_Mile_Walksheds/FeatureServer/0", "area", "TRANSITSTOPTYPE,DISTANCE"),
+    L("sea_hb1110", "transit", "HB 1110 major transit area", "Seattle", SEA + "HB_1110_major_transit_half_mile/FeatureServer/0", "area", "Name,ToBreak"),
+    L("sea_fts", "transit", "Frequent transit service area", "Seattle", SEA + "Frequent_Transit_Service_Area/FeatureServer/0", "area"),
+    L("sea_crowns", "trees", "Tree crowns (2021 LiDAR)", "Seattle", SEA + "TreeCrowns_2021_Seattle/FeatureServer/0", "crowns", "Hgt_Q98,Radius,Type"),
+    L("sea_protected", "trees", "Trees recorded in permits", "Seattle", SEA + "SDCI_Protected_Trees/FeatureServer/7", "near", "COMMON_NAME,DSH,EXCEPTIONAL,STATUS", 3),
+    L("sea_street_trees", "trees", "Street trees (SDOT)", "Seattle", SEA + "SDOT_Trees_(Active)/FeatureServer/0", "near", "BOTANICAL_NAME,CONDITION", 8),
+    L("sea_sewer", "utilities", "Sewer / drainage mains", "Seattle", SEA + "SPU_DWW_Mainlines_External/FeatureServer/10", "near", "MNL_FEATYPE_TEXT", 60),
+    L("sea_water", "utilities", "Water mains", "Seattle", SEA + "SPU_Water_Mains_and_Services/FeatureServer/1", "near", "DIAMETER,MTRL_DESC", 60),
+    L("sea_streets", "access", "Street frontage", "Seattle", SEA + "Street_Network_Database_SND/FeatureServer/0", "near",
+      "ARTERIAL_CODE,ST_CODE,SEGMENT_TYPE,ORD_PRE_DIR,ORD_STREET_NAME,ORD_STREET_TYPE,ORD_SUF_DIR", 22),
+    L("sea_schools", "access", "Public school within 500 ft", "Seattle", SEA + "Public_School_Parcels/FeatureServer/55", "near", "school_name", 152),
+    # ---------- Shoreline ----------
+    L("sho_zoning", "zoning", "Zoning (Shoreline)", "Shoreline", SHO + "PublicFacing/PropertyInformation/MapServer/15", "zone", "CURR_ZONE,Zoning_description"),
+    L("sho_slope", "critical", "Slope hazard", "Shoreline", SHO + "PublicFacing/PropertyInformation/MapServer/19", "area", "Feature,RiskFactor"),
+    L("sho_erosion", "critical", "Erosion hazard soils", "Shoreline", SHO + "PublicFacing/PropertyInformation/MapServer/9", "area"),
+    L("sho_wetland", "critical", "Wetland", "Shoreline", SHO + "PublicFacing/PropertyInformation/MapServer/7", "area"),
+    L("sho_wetland_buf", "critical", "Wetland buffer", "Shoreline", SHO + "PublicFacing/PropertyInformation/MapServer/8", "area"),
+    L("sho_stream_buf", "critical", "Stream buffer", "Shoreline", SHO + "PublicFacing/PropertyInformation/MapServer/6", "area"),
+    L("sho_flood", "critical", "Flood hazard area", "Shoreline", SHO + "PublicFacing/PropertyInformation/MapServer/11", "area", small_rings=True),
+    L("sho_easement", "title", "Recorded easement or covenant", "Shoreline", SHO + "PublicFacing/PropertyInformation/MapServer/54", "area", "TYPE,RECORDED_SQF,KC_RECORD"),
+    L("sho_trees", "trees", "City trees", "Shoreline", SHO + "BaseLayers/Trees/MapServer/0", "near", "Common_Nm,DBH1,Status", 8),
+    L("sho_sewer", "utilities", "Sewer gravity mains", "Shoreline", SHO + "PublicFacing/CityUtilities/MapServer/41", "near", "NOM_INTDIAM,MATERIAL", 60),
+    L("sho_streets", "access", "Street frontage", "Shoreline", SHO + "PublicFacing/PropertyInformation/MapServer/3", "near",
+      "STREETCLASS,SpeedMPH,PRE_DIR,STREET_NAM,STREET_TYP,SUF_DIR", 22),
+    L("sho_stops", "transit", "Metro bus stops within 1/4 mile", "Shoreline", SHO + "BaseLayers/Transit/MapServer/155", "near", "", 402),
+    # ---------- King County (every city) ----------
+    L("kc_landslide", "critical", "Potential landslide hazard (KC 2016)", "*", KCG + "Environment/KingCo_SensitiveAreas/MapServer/1", "area"),
+    L("kc_steep", "critical", "Potential steep slope hazard (KC 2016)", "*", KCG + "Environment/KingCo_SensitiveAreas/MapServer/4", "area"),
+    L("kc_erosion", "critical", "Erosion hazard (KC)", "*", KCG + "Environment/KingCo_SensitiveAreas/MapServer/7", "area"),
+    L("kc_seismic", "critical", "Seismic hazard (KC)", "*", KCG + "Environment/KingCo_SensitiveAreas/MapServer/8", "area"),
+    L("kc_wetland", "critical", "Wetland (National Wetland Inventory 2024)", "*", KCG + "Environment/KingCo_SensitiveAreas/MapServer/22", "area"),
+    L("kc_title_notice", "title", "Sensitive-area notice on title (KC)", "*", KCG + "Environment/KingCo_SensitiveAreas/MapServer/12", "area"),
+    L("kc_stream", "critical", "Stream within 50 m (KC)", "*", KCG + "Environment/KingCo_SensitiveAreas/MapServer/21", "near", "", 50),
+    L("fema_flood", "critical", "FEMA flood zone", "*", FEMA, "zone", "FLD_ZONE,ZONE_SUBTY"),
+    L("link", "transit", "Link light rail station", "*", SEA + "Sound_Transit_Link_Light_Station_Point/FeatureServer/0", "near", "NAME,STATUS", 3200),
+]

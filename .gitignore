@@ -7,3 +7,6 @@ __pycache__/
 *.pyc
 *.log
 .~lock.*
+
+# API keys (copy .env.example)
+.env
