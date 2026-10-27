@@ -200,3 +200,34 @@ How the facts are made:
 - A corner lot has street frontage on two sides at 45–135°.
 - Coverage and house position use OpenStreetMap outlines. Without an outline, coverage falls back to the Assessor's first
   floor + attached garage, marked as an estimate.
+
+## Target list (70% rule)
+
+| Step | Command | Output |
+|---|---|---|
+| 26. Gather | `python kc/kc_target_gather.py` (13 target ZIPs; ~2 min) | `data/kc/target/parcels.pkl`, `sales.pkl` |
+| 27. Score | `python kc/kc_target_score.py` (after `kc_site_fit.py`) | `data/kc/target/targets.json`, `targets.csv` |
+| 28. List + map data | `python kc/kc_target_page.py` | `target-list.html` (publish with `downloads`), `nr-target-list.csv`, `data/kc/county_out/t/targets.gz.txt` → publish as `t/` |
+| 29. Map layer | `python kc/kc_target_patch.py <page>` then `python kc/kc_apply_patch.py <page> kc/target_patch.json` (after the fit patch) | Target list card + layer |
+
+**Funnel:** NR zone → lot 7,000+ sf → one single-family house, built before 2016, up to 3,500 sf and 1 acre → no
+arm's-length sale in 20+ years → corner or alley → likely price up to $1.5M.
+
+**Max offer** = 70% × finished value − work, using the best of three plans:
+- renovate;
+- renovate + 900 sf cottage at $260/sf + $60k;
+- short-plat and sell the vacant part, for lots of 10,000+ sf with a 45 ft+ open strip.
+
+**Finished value** is the 40th-percentile $/sf of up to 8 renovated older houses of similar size sold since July 2024
+within 1–1.5 mi, adjusted for lot size.
+
+**Likely price** = 2026 assessed value × the ZIP's median sale-to-assessment ratio.
+
+**Tiers:**
+- qualifies at market: max offer ≥ likely price;
+- qualifies at ≤15% off: max offer ≥ 85% of likely price;
+- stretch: max offer ≥ 75% of likely price;
+- fails: below that.
+
+**On the map:** diamonds colored by tier and a folding card with the best lots first. Opening a property shows its 70%
+box, and lots on the Not-interested list drop out.
