@@ -42,9 +42,14 @@ def _locate(pin):
             if line[:10] < pin: lo = mid + 1
             else: hi = mid
         if lo < n:
-            fh.seek(lo * _W); line = fh.read(_W).decode().split()
-            if line[0] == pin: return line[1], int(line[2])
+            fh.seek(lo * _W); row = index_row(fh.read(_W).decode())
+            if row[0] == pin: return row[1], row[2]
     return None
+
+
+def index_row(line):
+    """(pin, file, row) from one fixed-width index line; a few county PINs contain spaces, so slice rather than split"""
+    return line[:10], line[11:23].strip(), int(line[24:29])
 
 
 def parcel(pin):

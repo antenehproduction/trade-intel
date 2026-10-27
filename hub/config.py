@@ -37,6 +37,11 @@ ZIP_SALE_RATIO = {"98102": 1.061, "98103": 1.09, "98105": 1.063, "98109": 1.068,
                   "98125": 1.067, "98133": 1.054, "98155": 1.071, "98177": 1.115, "98199": 1.112}
 SALE_RATIO_DEFAULT = 1.084
 
+# HUD Small Area Fair Market Rents by ZIP and bedrooms: the rent floor check in SOP 2. Add a ZIP when a study needs it.
+# FY2027 (effective Oct 1, 2026), read from fairmarketrentmap.com, which republishes HUD's table; confirm at huduser.gov before a lender package.
+HUD_SAFMR = {"98125": {0: 2170, 1: 2260, 2: 2640, 3: 3440, 4: 4100}}
+HUD_SAFMR_SOURCE = "HUD FY2027 Small Area FMR (via https://fairmarketrentmap.com/zip/<zip>)"
+
 SEA = "https://services.arcgis.com/ZOyb2t4B0UYuYNYH/arcgis/rest/services/"
 SHO = "https://gis.shorelinewa.gov/server/rest/services/"
 KCG = "https://gismaps.kingcounty.gov/arcgis/rest/services/"
