@@ -7,7 +7,7 @@ No owner or taxpayer names are read or written.
 """
 import glob, json, math, os, re, sys
 
-from .config import CRITERIA, DATA, HUB, ZIP_SALE_RATIO, SALE_RATIO_DEFAULT, DOC_URL
+from .config import CRITERIA, DATA, HUB, ZIP_SALE_RATIO, SALE_RATIO_DEFAULT, DOC_URL, TARGET_ZIPS
 from .gis import parcel, measure, slope, layers_for
 from .rules import zone_rules
 from .rates import rates
@@ -95,6 +95,7 @@ def screen(pin):
     # ---------- never-buy checks ----------
     checks = []
     def chk(name, status, detail): checks.append(dict(check=name, status=status, detail=detail))
+    chk("Target area", "ok" if p["zip"] in TARGET_ZIPS else "flag", f"ZIP {p['zip']} is " + ("one of the 13 target ZIPs" if p["zip"] in TARGET_ZIPS else "outside the 13 target ZIPs"))
     slide = {k: res[k]["share"] for k in ("sea_steep", "sea_pslide", "sea_kslide", "sho_slope", "kc_landslide", "kc_steep") if res.get(k, {}).get("hit")}
     if res.get("sea_kslide", {}).get("hit"): chk("Steep slope or landslide", "stop", "Known slide recorded on this property")
     elif slide and max(slide.values()) >= .25: chk("Steep slope or landslide", "stop", f"Hazard area covers {round(100 * max(slide.values()))}% of the lot")
