@@ -58,9 +58,11 @@ COSTS = {
 
 # SOP 4 offer menu defaults. The structures are priced so your profit matches the clean offer; these set the terms.
 OFFER = {
-    "clean_close_days": 30, "feasibility_days": 21,
+    "clean_close_days": 30, "feasibility_days": 21, "earnest_pct": 0.02, "title_object_days": 10,   # contracts (SOP 5): earnest refundable until feasibility ends
+    "note_close_days": 45,                                         # B: time for the attorney to draw the note and deed of trust
     "note_down": 0.10, "note_rate": 0.06, "note_release": 1.10,   # seller carry: 10% down, 6% interest-only, lots released at 110% of their share
-    "option_fee": 0.02, "option_extensions": 2, "option_extension_fee": 10_000,
+    "option_fee": 0.02, "option_extensions": 2, "option_extension_fee": 10_000, "option_extension_days": 90,
+    "option_close_days": 30,                                       # C: close within 30 days after the plat records
     "seller_closing": 0.005,                                       # seller's escrow and owner's title policy, direct sale (no commission)
 }
 
