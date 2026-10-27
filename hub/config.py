@@ -32,6 +32,30 @@ CRITERIA = {
     "hard_cost_owner_sf": 230,
 }
 
+# SOP 3 cost library: starting values from the Oct 2026 studies (15308 5th Ave NE, 11701 23rd Ave NE, nine lots).
+# Replace with builder bids each quarter (SOP 6); change the SOP 3 table in the doc at the same time.
+COSTS = {
+    "closing": 0.01,                                     # buyer's closing and title
+    "rehab_sf": {1: 120, 2: 95, 3: 65, 4: 30, 5: 15},    # $/sf of living area by Assessor condition (poor ... very good)
+    "rehab_min": 35_000, "rehab_pre1940": 1.10, "oil_tank": 22_000, "rehab_months": 4,
+    "site": 80_000, "site_per_home": 18_000, "demolition": 35_000,
+    "design_per_home": 22_000, "misc_per_home": 6_000, "studies": 30_000, "legal": 12_000,   # studies = survey, geotech, arborist
+    "plat": {"short": 45_000, "unit_lot": 35_000}, "plat_per_lot": 15_000,
+    "cottage": dict(sf=900, hard_sf=340, soft=75_000),
+    "hard_contingency": 0.07, "soft_contingency": 0.10,
+    "builders_risk": 0.004,                              # of hard cost
+    "tax": 0.009,                                        # property tax, share of value per year
+    "sale_commission": 0.045, "sale_closing": 0.01,      # plus Washington's graduated excise tax and the 0.5% local tax
+    "vacancy": 0.05, "upkeep": 0.07, "management": 0.08,
+    "insurance_yr": {"house": 2_000, "townhome": 1_200, "cottage": 900},
+    "points": 0.02,
+    "spread": {"construction_over_prime": 0.03, "dscr_over_30y": 0.0075, "owner_over_30y": 0.001},
+    "owner_down": 0.05, "pmi": 0.006,
+    "months": {"design": 3, "build": 12, "sale": 3},
+    "city": {"Seattle": dict(permit=18_000, utility=26_000, street=(70_000, 150_000), permit_months=12),
+             "Shoreline": dict(permit=12_000, utility=32_000, street=(60_000, 60_000), permit_months=14)},
+}
+
 # the ZIPs the deal system hunts in (owner, 2026-10-26; 98115 added the same day); the kc/ target-list and site-fit scripts default to the same list
 TARGET_ZIPS = ("98155", "98133", "98177", "98125", "98117", "98103", "98105", "98195", "98112", "98102", "98109", "98119", "98199", "98115")
 

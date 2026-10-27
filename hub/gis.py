@@ -8,6 +8,7 @@ import glob, json, math, os, time
 import requests
 from shapely.geometry import Polygon, MultiPolygon, LineString, MultiLineString, Point, shape
 from shapely.ops import unary_union
+from shapely import clip_by_rect
 
 from .config import DATA, HUB, UA, LAYERS, DEM
 
@@ -70,8 +71,9 @@ class Frame:
 
     def ll(self, x, y): return (x / self.kx + self.lng0, y / self.ky + self.lat0)
 
-    def geom(self, g, small_rings=False):
-        """ArcGIS JSON geometry (WGS84) -> shapely in local metres"""
+    def geom(self, g, small_rings=False, clip=None):
+        """ArcGIS JSON geometry (WGS84) -> shapely in local metres. With clip (minx, miny, maxx, maxy in metres), only the
+        part inside that box is built: a region-sized polygon with hundreds of holes costs no more than a small one."""
         if g is None: return None
         if "x" in g: return Point(self.xy(g["x"], g["y"]))
         if "paths" in g: return MultiLineString([[self.xy(*p[:2]) for p in path] for path in g["paths"] if len(path) > 1])
@@ -79,17 +81,23 @@ class Frame:
             outers, holes = [], []
             for ring in g["rings"]:
                 if len(ring) < 4: continue
-                poly = Polygon([self.xy(*p[:2]) for p in ring])
+                pts = [self.xy(*p[:2]) for p in ring]
+                if clip:
+                    xs = [q[0] for q in pts]; ys = [q[1] for q in pts]
+                    far = max(xs) < clip[0] or min(xs) > clip[2] or max(ys) < clip[1] or min(ys) > clip[3]
+                poly = Polygon(pts)
                 if not poly.is_valid: poly = poly.buffer(0)
                 # ArcGIS: outer rings run clockwise; sum of (x2 - x1)(y2 + y1) > 0 means clockwise
                 if small_rings:   # layer drawn as a region-wide mask: the small rings are the areas
-                    if poly.area <= 25e6: outers.append(poly)
+                    if poly.area <= 25e6 and not (clip and far): outers.append(poly)
                     continue
                 signed = sum((ring[k + 1][0] - ring[k][0]) * (ring[k + 1][1] + ring[k][1]) for k in range(len(ring) - 1))
+                if clip and far: continue
+                if clip: poly = clip_by_rect(poly, *clip)
                 (outers if signed > 0 else holes).append(poly)
             if not outers: outers, holes = holes, []
             g2 = unary_union(outers)
-            for h in holes: g2 = g2.difference(h)
+            if holes: g2 = g2.difference(unary_union(holes))
             return g2
         return None
 
@@ -100,15 +108,15 @@ def lot_polygon(p):
 
 
 # ---------- one layer query ----------
-def query(layer, p, near_m=None):
+def query(layer, p, near_m=None, geometry=True):
     """features of `layer` touching the lot (or within near_m metres), cached; returns list of {attrs, geometry}"""
     near_m = layer["near_m"] if near_m is None else near_m
-    path = os.path.join(HUB, "cache", layer["key"], f"{p['pin']}_{near_m}.json")
+    path = os.path.join(HUB, "cache", layer["key"], f"{p['pin']}_{near_m}{'' if geometry else '_attrs'}.json")
     if os.path.exists(path) and time.time() - os.path.getmtime(path) < CACHE_DAYS * 86400:
         return json.load(open(path))
     g = {"rings": [p["ring"]], "spatialReference": {"wkid": 4326}}
     params = {"f": "json", "geometry": json.dumps(g), "geometryType": "esriGeometryPolygon", "inSR": 4326, "outSR": 4326,
-              "spatialRel": "esriSpatialRelIntersects", "outFields": layer["fields"] or "OBJECTID", "returnGeometry": "true"}
+              "spatialRel": "esriSpatialRelIntersects", "outFields": layer["fields"] or "OBJECTID", "returnGeometry": "true" if geometry else "false"}
     if near_m: params.update(distance=near_m, units="esriSRUnit_Meter")
     for attempt in range(3):
         try:
@@ -129,14 +137,21 @@ def query(layer, p, near_m=None):
 
 def measure(layer, p):
     """the layer's answer for this lot, in plain numbers"""
+    if layer["kind"] == "zone":
+        # zones tile the map, so one zone touching the lot covers all of it: no outlines needed (FEMA's zone X outline is megabytes)
+        attrs = query(layer, p, geometry=False)
+        if isinstance(attrs, list) and len(attrs) <= 1:
+            items = [dict(share=1.0, **attrs[0]["a"])] if attrs else []
+            return dict(key=layer["key"], group=layer["group"], label=layer["label"], n=len(attrs), hit=bool(items), share=1.0 if items else 0, items=items)
     feats = query(layer, p)
     if isinstance(feats, dict): return dict(key=layer["key"], label=layer["label"], error=feats["error"])
     fr, lot = lot_polygon(p)
     out = dict(key=layer["key"], group=layer["group"], label=layer["label"], n=len(feats))
     if layer["kind"] in ("zone", "area"):
         parts = []
+        box = lot.buffer(5).bounds
         for f in feats:
-            g = fr.geom(f["g"], layer.get("small_rings"))
+            g = fr.geom(f["g"], layer.get("small_rings"), clip=box)
             if g is None or g.is_empty: continue
             share = g.intersection(lot).area / lot.area if lot.area else 0
             if share > 0.001: parts.append(dict(share=round(share, 3), **f["a"]))

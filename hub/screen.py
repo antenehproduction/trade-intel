@@ -37,11 +37,17 @@ def find_pin(text):
     raise SystemExit(f"No parcel found for '{text}'")
 
 
+_P, _T = None, None   # target-list parcels and rows, loaded once per run (a batch screens many lots)
+FACT_COLS = ["zone", "lot", "use", "sf", "beds", "baths", "yb", "cond", "oil", "av_land", "av_imps", "arm_date", "arm_price", "power", "noise", "topo"]
+
+
 def facts(pin):
-    """lot, house, value and tenure from the target-list data (13 ZIPs); empty outside them"""
+    """lot, house, value and tenure from the target-list data (target ZIPs); empty outside them"""
+    global _P
+    import pandas as pd
     try:
-        import pandas as pd
-        P = pd.read_pickle(os.path.join(DATA, "kc", "target", "parcels.pkl"))
+        if _P is None: _P = pd.read_pickle(os.path.join(DATA, "kc", "target", "parcels.pkl"))[FACT_COLS]
+        P = _P
         if pin not in P.index: return {}
         r = P.loc[pin]
         g = lambda v: None if (v is None or pd.isna(v)) else v
@@ -57,11 +63,11 @@ def facts(pin):
 
 
 def target_row(pin):
-    path = os.path.join(DATA, "kc", "target", "targets.json")
-    if not os.path.exists(path): return None
-    for r in json.load(open(path))["rows"]:
-        if r["pin"] == pin: return r
-    return None
+    global _T
+    if _T is None:
+        path = os.path.join(DATA, "kc", "target", "targets.json")
+        _T = {r["pin"]: r for r in json.load(open(path))["rows"]} if os.path.exists(path) else {}
+    return _T.get(pin)
 
 
 def screen(pin):
@@ -114,7 +120,7 @@ def screen(pin):
     arts = [it for it in street_items if (it.get("ARTERIAL_CODE") if "ARTERIAL_CODE" in it else it.get("STREETCLASS")) in ARTERIAL]
     if arts:
         a = arts[0]; kind = ARTERIAL[a.get("ARTERIAL_CODE") if "ARTERIAL_CODE" in a else a.get("STREETCLASS")]
-        chk("Busy street", "flag", f"Fronts a {kind}: {street_name(a)}" + (f", {a['SpeedMPH']} mph" if a.get("SpeedMPH") else ""))
+        chk("Busy street", "flag", f"Fronts {'an' if kind[0] in 'aeiou' else 'a'} {kind}: {street_name(a)}" + (f", {a['SpeedMPH']} mph" if a.get("SpeedMPH") else ""))
     elif fx.get("traffic_noise"): chk("Busy street", "flag", "Assessor notes traffic noise")
     else: chk("Busy street", "ok", "No arterial frontage found")
     chk("Power lines", "flag" if fx.get("power_lines") else "ok", "Assessor notes power lines" if fx.get("power_lines") else "None noted by the Assessor")
@@ -136,6 +142,7 @@ def screen(pin):
     if (bus is not None and bus <= 1320) or qmi: chk("Transit", "ok", (f"Bus stop {bus:,} ft away; " if bus is not None else "") + link_txt)
     else: chk("Transit", "flag", (f"Nearest bus stop {bus:,} ft (over 1/4 mile); " if bus is not None else "No bus stop data; ") + link_txt)
     av = fx.get("assessed"); likely = round(av * ZIP_SALE_RATIO.get(p["zip"], SALE_RATIO_DEFAULT), -3) if av else None
+    if t and t.get("price"): av, likely = t["av"], t["price"]   # the target list reads every tax account on the lot; use its figure
     if likely and likely > CRITERIA["max_likely_price"]: chk("Price ceiling", "stop", f"Likely price ${likely:,.0f} is over ${CRITERIA['max_likely_price']:,}")
 
     # ---------- quick numbers + the call ----------

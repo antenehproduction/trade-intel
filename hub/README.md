@@ -49,6 +49,36 @@ New homes are valued at the local standard (the grade, rooms and garage of new h
 
 The pulls are dated; redo them when a study is more than a month old (SOP 6).
 
+## Screening the whole target list
+
+```
+python -m hub.batch_screen                     # every lot that qualifies at market or at up to 15% off
+python -m hub.batch_screen --tiers all         # every tier except Fails
+```
+
+Writes `data/hub/screens/batch-<date>.csv` and `.md`: each lot's call (Pursue, Pursue with terms, Watch, Reject) and why.
+The target list scores lots from Assessor fields; the screen adds the city's critical-area maps, FEMA, slope and trees, so run it before contacting owners.
+
+## Underwriting (Phase 3, SOP 3)
+
+```
+python -m hub.underwrite 2826049121                    # at the screen's likely price
+python -m hub.underwrite 2826049121 --price 900000
+```
+
+Needs the lot's screen and comps. Costs eight strategies with one cost library (`COSTS` in `config.py`):
+renovate and sell; renovate and rent (BRRRR); house hack with a backyard cottage; split and sell; split, sell the lots and keep the house;
+build to sell keeping the house; build to sell on a cleared lot; build to rent. Each runs base (hired builder), owner-builder and stress
+(values -10%, hard cost +$30/sf, permits +6 months, rates +1 point). Writes `data/hub/underwrite/<pin>.json` and `.md` with:
+
+- net profit, profit on cost, your cash in and months for sales; cash flow, debt-service cover, cash left in and the keeper test for rentals;
+- the most you can pay under the 70% and 65% rules, at $250k net and at 20% on cost, and the ceiling (the lower of the 70% rule and the profit bar);
+- every cost line, and a sensitivity grid of purchase price against finished values plus hard cost ±$30/sf.
+
+Construction loans follow the criteria (90% of cost, capped at 85% of finished value) at prime + 3 points with 2 points of fees; hold loans
+are 75% of value at 1.30 debt-service cover, never refinancing out more than the debt plus your own cash. Rates come from FRED on the day.
+Sale costs include Washington's graduated excise tax plus the 0.5% local tax, on top of 4.5% commission and 1% escrow.
+
 ## Files
 
 | File | What it does |
@@ -60,6 +90,8 @@ The pulls are dated; redo them when a study is more than a month old (SOP 6).
 | `screen.py` | Puts it together: never-buy checks, quick numbers, the call, the card |
 | `sales_build.py` | Builds the comps store from the Assessor extracts |
 | `comps.py` | Sales, rent and land comp grids with market-fitted adjustments (SOP 2) |
+| `batch_screen.py` | Screens every qualifying lot on the target list |
+| `underwrite.py` | Pro forma for eight strategies, three cases, the most you can pay, sensitivity (SOP 3) |
 
 ## Data sources (all public, no login)
 
