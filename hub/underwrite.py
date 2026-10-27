@@ -39,6 +39,10 @@ def sell_net(p, commission=None):
     return p * (1 - (C["sale_commission"] if commission is None else commission) - C["sale_closing"]) - reet(p)
 
 
+def money(v):
+    return ("-" if v < 0 else "") + f"${abs(v):,.0f}" if isinstance(v, (int, float)) else "n/a"
+
+
 def solve(fn, lo=0, hi=6e6):
     """largest price where fn(price) >= 0 (fn falls as price rises)"""
     if fn(lo) < 0: return None
@@ -320,7 +324,7 @@ def underwrite(pin, price=None):
 
 
 def markdown(o):
-    m = lambda v: ("-" if v < 0 else "") + f"${abs(v):,.0f}" if isinstance(v, (int, float)) else "n/a"
+    m = money
     cr = o["criteria"]
     L = [f"# Underwriting · {o['address']}, {o['city']}", "",
          f"PIN {o['pin']} · zone {o['zone']} · lot {o['lot']:,} sf · priced at {m(o['price'])} (likely price {m(o['likely'])}) · rates: {o['rates']}", "",

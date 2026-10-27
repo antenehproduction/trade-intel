@@ -56,6 +56,14 @@ COSTS = {
              "Shoreline": dict(permit=12_000, utility=32_000, street=(60_000, 60_000), permit_months=14)},
 }
 
+# SOP 4 offer menu defaults. The structures are priced so your profit matches the clean offer; these set the terms.
+OFFER = {
+    "clean_close_days": 30, "feasibility_days": 21,
+    "note_down": 0.10, "note_rate": 0.06, "note_release": 1.10,   # seller carry: 10% down, 6% interest-only, lots released at 110% of their share
+    "option_fee": 0.02, "option_extensions": 2, "option_extension_fee": 10_000,
+    "seller_closing": 0.005,                                       # seller's escrow and owner's title policy, direct sale (no commission)
+}
+
 # the ZIPs the deal system hunts in (owner, 2026-10-26; 98115 added the same day); the kc/ target-list and site-fit scripts default to the same list
 TARGET_ZIPS = ("98155", "98133", "98177", "98125", "98117", "98103", "98105", "98195", "98112", "98102", "98109", "98119", "98199", "98115")
 

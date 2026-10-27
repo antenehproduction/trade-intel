@@ -79,6 +79,25 @@ Construction loans follow the criteria (90% of cost, capped at 85% of finished v
 are 75% of value at 1.30 debt-service cover, never refinancing out more than the debt plus your own cash. Rates come from FRED on the day.
 Sale costs include Washington's graduated excise tax plus the 0.5% local tax, on top of 4.5% commission and 1% escrow.
 
+## Deal structuring (Phase 4, SOP 4)
+
+```
+python -m hub.structure 2826049121                         # the best sale strategy from the underwriting
+python -m hub.structure 2826049121 --strategy split_sell
+```
+
+Needs the lot's screen, comps and underwriting. Writes the deal record `data/hub/deals/<pin>.json` and the offer memo `<pin>.md`:
+
+- **Seller profile** from public records only: every recorded transfer (date, price, deed type, reason; never names or mailing addresses),
+  years held, what the records say about a loan, and neutral signs such as long tenure, an estate transfer or deferred upkeep.
+- **Ceiling**: the lower of the 70% rule and the profit bar; open at the 65% rule.
+- **Offer menu**: A clean price, fast close; B seller carries a note (10% down, interest-only, lots released at 110%); C option to buy, closing
+  when the plat records. B and C cost you less to carry, so each is priced to earn exactly what A earns at the same step; the seller picks speed or price.
+  Each shows what the seller nets at closing and in total, after excise tax and their closing costs.
+- **Capital stack** table, PSA contingencies, and the Washington rules to respect (RCW 61.34, 61.30, 64.06; option memorandum).
+
+Terms live in `OFFER` in `config.py`.
+
 ## Files
 
 | File | What it does |
@@ -92,6 +111,7 @@ Sale costs include Washington's graduated excise tax plus the 0.5% local tax, on
 | `comps.py` | Sales, rent and land comp grids with market-fitted adjustments (SOP 2) |
 | `batch_screen.py` | Screens every qualifying lot on the target list |
 | `underwrite.py` | Pro forma for eight strategies, three cases, the most you can pay, sensitivity (SOP 3) |
+| `structure.py` | Seller profile, ceiling, offer menu with seller nets, deal record (SOP 4) |
 
 ## Data sources (all public, no login)
 
