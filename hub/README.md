@@ -98,6 +98,27 @@ Needs the lot's screen, comps and underwriting. Writes the deal record `data/hub
 
 Terms live in `OFFER` in `config.py`.
 
+## Loan broker
+
+```
+python -m hub.loans 2826049121
+```
+
+Or ask Claude to run the `loan-broker` agent (`.claude/agents/loan-broker.md`), which runs this, searches for current Washington lenders and
+refreshes the product library. Needs the lot's deal record. Writes `data/hub/loans/<pin>.json` and `.md`:
+
+- every product in `hub/loan_products.json` (bridge / fix-and-flip, fix-to-rent then DSCR, ground-up, bank spec construction, bank land / short-plat,
+  Fannie HomeStyle, Freddie CHOICERenovation, FHA 203(k) Standard and Limited, VA renovation, private money) tested against each offer:
+  A (clean close), B (what you fund behind the seller's note), C (what funds the closing when the plat records);
+- for each: works / works if / no, the loan, rate, points and fees, your cash in, financing cost and net profit, and the reason it fails or the conditions to clear
+  (credit score, track record, LLC, lot releases, term, close time, owner occupancy, loan limits, renovation caps);
+- the owner-occupant path (live in the house during the plat with a renovation mortgage) and the best loan for every other strategy;
+- lenders found by the agent (`data/hub/loans/<pin>_lenders.json`: published terms, URL, date, licence), and the questions to ask each.
+
+Your borrower profile, `data/hub/borrower.json` (all optional; unknowns become conditions):
+`{"fico": 740, "completed_projects": 1, "cash": 200000, "will_occupy": false, "first_time_buyer": false, "veteran": false, "llc": true}`.
+Never put an SSN, account numbers or credit reports there. Terms are typical published terms, not quotes.
+
 ## Files
 
 | File | What it does |
@@ -112,6 +133,7 @@ Terms live in `OFFER` in `config.py`.
 | `batch_screen.py` | Screens every qualifying lot on the target list |
 | `underwrite.py` | Pro forma for eight strategies, three cases, the most you can pay, sensitivity (SOP 3) |
 | `structure.py` | Seller profile, ceiling, offer menu with seller nets, deal record (SOP 4) |
+| `loans.py`, `loan_products.json` | Loan broker: tests every loan product against each offer; the product library with sources |
 
 ## Data sources (all public, no login)
 

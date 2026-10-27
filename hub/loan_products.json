@@ -1,0 +1,393 @@
+{
+ "updated": "2026-10-26",
+ "note": "Program rules and typical market terms the loan broker tests deals against. Rates are either fixed (rate) or an index plus a spread (index: MORTGAGE30US or DPRIME from FRED). The loan-broker agent refreshes these from lender pages and program guides; each entry keeps its sources and the date they were read. Typical terms, not quotes: get a term sheet before relying on any number.",
+ "limits": {
+  "conforming_1unit_king_2026": 1063750,
+  "fha_1unit_king_2026": 1063750,
+  "sources": [
+   "https://www.ourfirstfed.com/personal/home-loans/wa-2026-loan-limits",
+   "https://nfmlending.com/?p=26467"
+  ]
+ },
+ "products": [
+  {
+   "key": "hard_money_flip",
+   "name": "Fix-and-flip / bridge loan",
+   "lender_type": "Private (hard money) lender",
+   "occupancy": [
+    "investor"
+   ],
+   "purposes": [
+    "rehab",
+    "rehab_hold",
+    "split"
+   ],
+   "max_ltc_purchase": 0.9,
+   "rehab_financed": 1.0,
+   "max_ltarv": 0.75,
+   "max_ltarv_new_investor": 0.7,
+   "new_investor_below_deals": 3,
+   "rate": 0.11,
+   "points": 0.02,
+   "fees": 2500,
+   "term_months": 18,
+   "extension_months": 6,
+   "close_days": 14,
+   "min_fico": 660,
+   "min_deals": 0,
+   "partial_release": true,
+   "entity_required": true,
+   "fits": "Fast cash-equivalent close on the clean offer (A); funds the purchase and the renovation; lenders release each lot on payment of a set release price.",
+   "watch": "Interest-only, published WA rates 8.5-11.5% plus 1-3 points; draws are reimbursed after inspection; first-time investors often get 80% of the purchase instead of 90%, and most cap the loan at 70-75% of the finished value. Lot-release prices are rarely published: ask.",
+   "sources": [
+    "https://seattleagentmagazine.com/2026/05/28/best-hard-money-lenders-in-seattle-for-real-estate-investors-2026/",
+    "https://www.ridgestreetcap.com/hard-money-lenders-washington-state",
+    "https://www.offermarket.us/blog/hard-money-fix-and-flip-loans",
+    "https://newsilver.com/hard-money-lending/washington/"
+   ],
+   "verified": "2026-10-26"
+  },
+  {
+   "key": "fix_to_rent",
+   "name": "Fix-to-rent bridge, then DSCR loan",
+   "lender_type": "Private / non-QM lender",
+   "occupancy": [
+    "investor"
+   ],
+   "purposes": [
+    "rehab_hold"
+   ],
+   "max_ltc_purchase": 0.9,
+   "rehab_financed": 1.0,
+   "max_ltarv": 0.75,
+   "max_ltarv_new_investor": 0.7,
+   "new_investor_below_deals": 3,
+   "rate": 0.105,
+   "points": 0.02,
+   "fees": 2500,
+   "term_months": 12,
+   "extension_months": 3,
+   "close_days": 21,
+   "min_fico": 680,
+   "min_deals": 0,
+   "partial_release": false,
+   "entity_required": true,
+   "takeout": {
+    "max_ltv": 0.75,
+    "index": "MORTGAGE30US",
+    "spread": 0.0075,
+    "min_dscr": 1.0
+   },
+   "fits": "BRRRR: one lender for the purchase and renovation, then a 30-year DSCR loan sized on the rent.",
+   "watch": "The bridge is sized on the projected rent cover; your own bar (1.30) is stricter than most lenders' 1.0-1.2, so the takeout loan is set by your bar.",
+   "sources": [
+    "https://www.ridgestreetcap.com/blog/fix-to-rent-loans",
+    "https://offermarket.us/blog/max-ltarv-bridge-dscr-rental-loan"
+   ],
+   "verified": "2026-10-26"
+  },
+  {
+   "key": "ground_up_private",
+   "name": "Ground-up construction loan",
+   "lender_type": "Private construction lender",
+   "occupancy": [
+    "investor"
+   ],
+   "purposes": [
+    "build",
+    "build_hold"
+   ],
+   "max_ltc": 0.85,
+   "max_ltarv": 0.7,
+   "rate": 0.115,
+   "points": 0.025,
+   "fees": 5000,
+   "term_months": 18,
+   "extension_months": 6,
+   "close_days": 30,
+   "min_fico": 680,
+   "min_deals": 1,
+   "partial_release": true,
+   "entity_required": true,
+   "fits": "Townhomes or new houses on the parent lots when a bank will not lend yet.",
+   "watch": "Wants a builder with completed projects (or a GC who has them), permits in hand before the first draw, and 15% or more of cost in cash. Published WA ground-up rates 9.75-12.25% with 1-2 points, up to 90% of cost.",
+   "sources": [
+    "https://seattleagentmagazine.com/2026/05/28/best-hard-money-lenders-in-seattle-for-real-estate-investors-2026/",
+    "https://www.ridgestreetcap.com/hard-money-lenders-washington-state",
+    "https://newsilver.com/hard-money-lending/washington/"
+   ],
+   "verified": "2026-10-26"
+  },
+  {
+   "key": "bank_spec_construction",
+   "name": "Spec construction loan (bank or credit union)",
+   "lender_type": "Local bank or credit union",
+   "occupancy": [
+    "investor"
+   ],
+   "purposes": [
+    "build",
+    "build_hold"
+   ],
+   "max_ltc": 0.8,
+   "max_ltarv": 0.75,
+   "index": "DPRIME",
+   "spread": 0.015,
+   "points": 0.01,
+   "fees": 7500,
+   "term_months": 18,
+   "extension_months": 6,
+   "close_days": 45,
+   "min_fico": 700,
+   "min_deals": 2,
+   "partial_release": true,
+   "entity_required": false,
+   "fits": "The cheapest construction money once you (or your builder) show completed projects and financial statements.",
+   "watch": "Personal guarantee, full underwriting of your income and liquidity, 20% or more of cost in cash, slower close. First Fed lists spec loans for houses, ADUs/DADUs and townhomes.",
+   "sources": [
+    "https://www.ourfirstfed.com/business/loans/construction-loans",
+    "https://www.soundcu.com/?p=18265"
+   ],
+   "verified": "2026-10-26"
+  },
+  {
+   "key": "bank_land_loan",
+   "name": "Land / short-plat acquisition loan (bank or credit union)",
+   "lender_type": "Local bank or credit union",
+   "occupancy": [
+    "investor",
+    "owner"
+   ],
+   "purposes": [
+    "split"
+   ],
+   "max_ltv_land": 0.65,
+   "rehab_financed": 0.0,
+   "index": "DPRIME",
+   "spread": 0.015,
+   "points": 0.01,
+   "fees": 5000,
+   "term_months": 24,
+   "extension_months": 12,
+   "close_days": 45,
+   "min_fico": 700,
+   "min_deals": 1,
+   "partial_release": true,
+   "entity_required": false,
+   "fits": "Buying a lot to short-plat: cheaper than hard money while the plat is in review, with a release price per lot.",
+   "watch": "Lends 50-75% of the land value, so you bring 25-50% plus the renovation in cash. Few lenders publish terms: ask commercial lenders for acquisition and development (A&D) financing.",
+   "sources": [
+    "https://www.pcfcu.org/?p=2572",
+    "https://www.soundcu.com/?p=18265"
+   ],
+   "verified": "2026-10-26"
+  },
+  {
+   "key": "fannie_homestyle",
+   "name": "Fannie Mae HomeStyle Renovation",
+   "lender_type": "Conventional mortgage lender",
+   "occupancy": [
+    "owner",
+    "investor"
+   ],
+   "purposes": [
+    "owner_rehab",
+    "rehab_hold",
+    "owner_split"
+   ],
+   "max_ltv_owner": 0.95,
+   "max_ltv_owner_first_time": 0.97,
+   "max_ltv_investor": 0.85,
+   "reno_cap_share": 0.75,
+   "loan_limit": "conforming_1unit_king_2026",
+   "index": "MORTGAGE30US",
+   "spread": 0.004,
+   "points": 0.01,
+   "fees": 6000,
+   "pmi_over_80": 0.006,
+   "term_months": 360,
+   "rehab_months": 12,
+   "close_days": 50,
+   "min_fico": 620,
+   "min_fico_investor": 680,
+   "min_deals": 0,
+   "partial_release": false,
+   "occupancy_months_owner": 12,
+   "fits": "One 30-year loan for the purchase and the renovation at mortgage rates, as low as 3-5% down if you live there; can include an ADU or backyard cottage (expanded March 31, 2026). Investment use is 1-unit only.",
+   "watch": "Renovation at most 75% of the lesser of price plus renovation or the as-completed value; licensed contractor and draws; loan at or under the conforming limit. Not built for splitting: selling lots needs the servicer to release them, so plan to refinance before the plat records.",
+   "sources": [
+    "https://selling-guide.fanniemae.com/sel/b5-3.2-02/homestyle-renovation-mortgages-loan-and-borrower-eligibility",
+    "https://www.housingwire.com/articles/fannie-mae-adu-renovation-update/",
+    "https://www.elend.com/wp-content/uploads/2025/10/eLEND_Program-Guidelines_Fannie-Mae-HomeStyle_Wholesale_02232026.pdf",
+    "https://tpo.flagstar.com/content/dam/tpo/sellers-guide/products/5719.pdf"
+   ],
+   "verified": "2026-10-26",
+   "verify": "Investment max LTV (85%) comes from a 2024 lender overlay; confirm on Fannie's current eligibility matrix."
+  },
+  {
+   "key": "freddie_choicereno",
+   "name": "Freddie Mac CHOICERenovation",
+   "lender_type": "Conventional mortgage lender",
+   "occupancy": [
+    "owner",
+    "investor"
+   ],
+   "purposes": [
+    "owner_rehab",
+    "rehab_hold",
+    "owner_split"
+   ],
+   "max_ltv_owner": 0.95,
+   "max_ltv_owner_first_time": 0.97,
+   "max_ltv_investor": 0.85,
+   "reno_cap_share": 0.75,
+   "loan_limit": "conforming_1unit_king_2026",
+   "index": "MORTGAGE30US",
+   "spread": 0.004,
+   "points": 0.01,
+   "fees": 6000,
+   "pmi_over_80": 0.006,
+   "term_months": 360,
+   "rehab_months": 15,
+   "close_days": 50,
+   "min_fico": 620,
+   "min_fico_investor": 680,
+   "min_deals": 0,
+   "partial_release": false,
+   "occupancy_months_owner": 12,
+   "fits": "Freddie's version of HomeStyle: renovation up to 75% of the as-completed value, 450 days to finish the work; 1-unit investment allowed.",
+   "watch": "Same limits as HomeStyle; offered by fewer lenders. Same problem with splitting: refinance before selling lots.",
+   "sources": [
+    "https://my.sf.freddiemac.com/docs/pdf/fact-sheets/cs-272_choicerenovation_fact_sheet.pdf",
+    "https://homebuyer.com/guidelines/freddie-mac/property-eligibility-and-occupancy-for-choicerenovation-mortgages-4607-3"
+   ],
+   "verified": "2026-10-26"
+  },
+  {
+   "key": "fha_203k_standard",
+   "name": "FHA 203(k) Standard",
+   "lender_type": "FHA-approved lender",
+   "occupancy": [
+    "owner"
+   ],
+   "purposes": [
+    "owner_rehab",
+    "owner_split"
+   ],
+   "max_ltv_owner": 0.965,
+   "reno_min": 5000,
+   "loan_limit": "fha_1unit_king_2026",
+   "index": "MORTGAGE30US",
+   "spread": -0.002,
+   "points": 0.0,
+   "fees": 7000,
+   "ufmip": 0.0175,
+   "mip_annual": 0.0055,
+   "term_months": 360,
+   "rehab_months": 12,
+   "close_days": 55,
+   "min_fico": 580,
+   "min_deals": 0,
+   "partial_release": false,
+   "occupancy_months_owner": 12,
+   "fits": "3.5% down for a house you will live in, with major or structural work; a HUD consultant manages the scope and draws.",
+   "watch": "Owner-occupants only, one FHA loan at a time; mortgage insurance for the life of most loans; same lot-release problem as conventional loans.",
+   "sources": [
+    "https://www.consumerfinancemonitor.com/2024/07/10/fha-finalizes-enhancements-to-its-203k-rehabilitation-mortgage-loan-program/",
+    "https://www.tenaco.com/wp-content/uploads/2026/06/FHA-Mortgagee-Letter-2026-06-06-23-26.pdf"
+   ],
+   "verified": "2026-10-26"
+  },
+  {
+   "key": "fha_203k_limited",
+   "name": "FHA 203(k) Limited",
+   "lender_type": "FHA-approved lender",
+   "occupancy": [
+    "owner"
+   ],
+   "purposes": [
+    "owner_rehab",
+    "owner_split"
+   ],
+   "max_ltv_owner": 0.965,
+   "reno_max": 75000,
+   "loan_limit": "fha_1unit_king_2026",
+   "index": "MORTGAGE30US",
+   "spread": -0.002,
+   "points": 0.0,
+   "fees": 5000,
+   "ufmip": 0.0175,
+   "mip_annual": 0.0055,
+   "term_months": 360,
+   "rehab_months": 9,
+   "close_days": 45,
+   "min_fico": 580,
+   "min_deals": 0,
+   "partial_release": false,
+   "occupancy_months_owner": 12,
+   "fits": "Non-structural updates up to $75,000 on a house you will live in; no consultant required.",
+   "watch": "Repairs capped at $75,000 (ML 2024-13); no structural work or additions.",
+   "sources": [
+    "https://www.consumerfinancemonitor.com/2024/07/10/fha-finalizes-enhancements-to-its-203k-rehabilitation-mortgage-loan-program/"
+   ],
+   "verified": "2026-10-26"
+  },
+  {
+   "key": "va_renovation",
+   "name": "VA renovation loan",
+   "lender_type": "VA-approved lender",
+   "occupancy": [
+    "owner"
+   ],
+   "purposes": [
+    "owner_rehab"
+   ],
+   "requires": "veteran",
+   "max_ltv_owner": 1.0,
+   "loan_limit": null,
+   "index": "MORTGAGE30US",
+   "spread": -0.0025,
+   "points": 0.0,
+   "fees": 5000,
+   "funding_fee": 0.0215,
+   "term_months": 360,
+   "rehab_months": 6,
+   "close_days": 50,
+   "min_fico": 620,
+   "min_deals": 0,
+   "partial_release": false,
+   "occupancy_months_owner": 12,
+   "fits": "Eligible veterans: no down payment for a house you will live in plus its renovation.",
+   "watch": "Few lenders offer it; renovation scope limits vary by lender.",
+   "sources": [],
+   "verified": "2026-10-26",
+   "verify": "Confirm lender availability and limits."
+  },
+  {
+   "key": "private_money",
+   "name": "Private money or joint-venture partner",
+   "lender_type": "Individual investor",
+   "occupancy": [
+    "investor",
+    "owner"
+   ],
+   "purposes": [
+    "gap"
+   ],
+   "max_ltc": 1.0,
+   "rate": 0.1,
+   "points": 0.01,
+   "fees": 1500,
+   "term_months": 24,
+   "close_days": 10,
+   "min_fico": 0,
+   "min_deals": 0,
+   "partial_release": true,
+   "entity_required": false,
+   "fits": "Fills what a lender will not: the renovation behind a seller's note, a down payment, or the plat costs during an option. Terms are whatever you negotiate (8-12% plus points, or a share of profit).",
+   "watch": "Securities rules apply if you raise from several people; put the deal, the security and the split in writing.",
+   "sources": [],
+   "verified": "2026-10-26"
+  }
+ ]
+}

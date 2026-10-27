@@ -2,7 +2,9 @@
 data/
 # local environment and tool settings
 .venv/
-.claude/
+.claude/*
+# agent profiles are part of the kit
+!.claude/agents/
 __pycache__/
 *.pyc
 *.log
