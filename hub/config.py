@@ -56,6 +56,16 @@ BUILD_EXCEPTION = {
     "open_pct": 0.90,                 # open at 90% of the exception price (there is no 65% rule price to open at)
 }
 
+# Scope of a list to grade (owner, 2026-10-27): the target ZIPs (TARGET_ZIPS below, or the run's own list), NR zoning, 7,000 sf
+# (CRITERIA lot_min_sf) up to 1 acre, no waterfront, one single-family house or a vacant single-family lot, a house the work can add value
+# to, likely price up to CRITERIA max_likely_price, none of the screen's critical-area stops. Corner, alley and long-held owners are
+# preferences, not scope.
+SCOPE = {
+    "lot_max_sf": 43_560,
+    "built_before": 2016,             # a newer house has no work to add value to
+    "house_sf_max": 3_500,
+}
+
 # SOP 3 cost library: starting values from the Oct 2026 studies (15308 5th Ave NE, 11701 23rd Ave NE, nine lots).
 # Replace with builder bids each quarter (SOP 6); change the SOP 3 table in the doc at the same time.
 COSTS = {

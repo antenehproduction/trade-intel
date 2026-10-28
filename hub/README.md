@@ -64,6 +64,32 @@ python -m hub.batch_screen --tiers all         # every tier except Fails
 Writes `data/hub/screens/batch-<date>.csv` and `.md`: each lot's call (Pursue, Pursue with terms, Watch, Reject) and why.
 The target list scores lots from Assessor fields; the screen adds the city's critical-area maps, FEMA, slope and trees, so run it before contacting owners.
 
+## Grading a whole list
+
+```
+python -m hub.desk_grade data/hub/grades/inputs/nr-sheet.csv                 # scope and desk grades for every lot (minutes)
+python -m hub.desk_grade data/hub/grades/inputs/nr-sheet.csv --study 0.80    # then the full study for the best (an hour or two)
+python -m hub.desk_grade list.csv --zips 98125,98133 --name lake-city         # other ZIPs than config TARGET_ZIPS
+```
+
+Any CSV with a `PIN` column (a Google Sheet download works; a `ZIP` column is used when present). Three steps:
+
+1. **Scope** (`SCOPE` in `config.py`): the target ZIPs, NR zoning, 7,000 sf up to 1 acre, no waterfront (the Assessor's waterfront and
+   shoreland fields, and houseboats), one single-family house or a vacant single-family lot, a house built before 2016 and up to 3,500 sf,
+   likely price up to $1.5M, and none of the screen's critical-area stops. The critical areas are checked for every lot at once from one
+   download of each map (Seattle's steep slope, slide, wetland and riparian layers, King County's, FEMA A and V zones; cached 90 days),
+   because the Assessor's own hazard fields are empty. Lots outside the scope go to `<name>_out_of_scope.csv` with the rule they break.
+2. **Desk grade** for every lot in scope: the target list's model (renovate, renovate plus a backyard cottage, keep the house and sell a
+   lot) against a market value that is the middle of the assessed estimate and nearby sales, graded on the pipeline's bands. It is a sieve:
+   it runs low on the best lots and high on big split lots.
+3. **Full study** (`--study`) for every lot whose offer B or C reaches that share of market value, plus the vacant and thin-comps lots:
+   screen, comps, underwriting and offer menu, and the pipeline's grade replaces the desk one. In October 2026 every fully studied lot
+   that graded A to C sat at 83% or more on the desk, every D at 77% or less, hence 0.80. Lots that grade A, B or C join the pipeline;
+   D lots stay in the grades file only, so the board is not flooded.
+
+Writes `data/hub/grades/<name>.csv` (every graded lot, best first, with the desk and final grade, the reason, plan, prices, corner,
+alley, house cover, bus and school distance and the next step), `<name>_out_of_scope.csv` and `<name>.md` (the summary).
+
 ## Underwriting (Phase 3, SOP 3)
 
 ```
@@ -216,6 +242,7 @@ python -m hub.pipeline board
 | `sales_build.py` | Builds the comps store from the Assessor extracts |
 | `comps.py` | Sales, rent and land comp grids with market-fitted adjustments (SOP 2) |
 | `batch_screen.py` | Screens every qualifying lot on the target list |
+| `desk_grade.py` | Grades a whole list of lots: scope, a desk grade for every lot, the full study for the best |
 | `underwrite.py` | Pro forma for eight strategies, three cases, the most you can pay, sensitivity (SOP 3) |
 | `structure.py` | Seller profile, ceiling, offer menu with seller nets, deal record (SOP 4) |
 | `loans.py`, `loan_products.json` | Loan broker: tests every loan product against each offer; the product library with sources |
