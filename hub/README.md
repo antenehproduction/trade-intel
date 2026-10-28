@@ -119,6 +119,28 @@ Your borrower profile, `data/hub/borrower.json` (all optional; unknowns become c
 `{"fico": 740, "completed_projects": 1, "cash": 200000, "will_occupy": false, "first_time_buyer": false, "veteran": false, "llc": true}`.
 Never put an SSN, account numbers or credit reports there. Terms are typical published terms, not quotes.
 
+## Contracts library (Phase 5, SOP 5)
+
+```
+python -m hub.contracts 2826049121                              # opening prices, mutual acceptance a week from today
+python -m hub.contracts 2826049121 --step max --accept 2026-11-09
+```
+
+Needs the lot's screen, underwriting and deal record; uses the loan memo when there is one. Writes to `data/hub/contracts/`:
+
+- `<pin>.md`, the offer package: the menu with the seller's money at signing, at closing and in total; the documents each offer needs and where each
+  comes from (NWMLS forms through a broker, or the attorney); a term sheet for A, B and C filled in from the deal (price, earnest money, feasibility,
+  inspection, title, Form 17, financing, closing; B's note, release schedule per lot, junior lien and seller protections; C's option fee, term,
+  extensions, exercise, plat consent and memorandum); the dated calendar; the SOP 5 due-diligence table with what the screen already shows;
+  the closing checklist; questions for your attorney; and the Washington rules behind each term, with links;
+- `<pin>_loi.md`, a letter of intent offering the menu, addressed to the owner with no names filled in;
+- `<pin>.json`, everything above.
+
+The documents, clause bank, checklists and rules live in `hub/contract_library.json`, each rule with the page read and the date. Contract terms
+(earnest money, title review days, B's closing time, C's extensions and closing) are in `OFFER` in `config.py`.
+This is term language for a Washington real estate attorney to draft from, not contract text or legal advice: nothing is signed until the attorney
+has reviewed it, and no contingency is waived until its checklist line is done.
+
 ## Files
 
 | File | What it does |
@@ -134,6 +156,7 @@ Never put an SSN, account numbers or credit reports there. Terms are typical pub
 | `underwrite.py` | Pro forma for eight strategies, three cases, the most you can pay, sensitivity (SOP 3) |
 | `structure.py` | Seller profile, ceiling, offer menu with seller nets, deal record (SOP 4) |
 | `loans.py`, `loan_products.json` | Loan broker: tests every loan product against each offer; the product library with sources |
+| `contracts.py`, `contract_library.json` | Offer package and letter of intent per deal; the documents, clause bank, checklists and Washington rules (SOP 5) |
 
 ## Data sources (all public, no login)
 

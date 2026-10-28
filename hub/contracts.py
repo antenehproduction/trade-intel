@@ -111,8 +111,7 @@ def package(pin, step="open", accept=None):
     offers, rel = {}, []
     for x in o["options"]:
         code, P = x["code"], x[step]; v = dict(v0, price=m(P), earnest=m(round(P * O["earnest_pct"], -2)))
-        cal = [("Mutual acceptance" if code != "C" else "Option signed", D),
-               ("Earnest money into escrow" if code != "C" else "Option fee into escrow", bdays(D, 2))]
+        cal = [("Mutual acceptance (C: option signed)", D), ("Earnest money (C: option fee) into escrow", bdays(D, 2))]
         if code == "A":
             close = D + dt.timedelta(O["clean_close_days"])
             v.update(price_terms=f"{m(P)}, paid in full at closing (your cash plus a loan)", close_days=O["clean_close_days"], close_date=day(close),
@@ -139,7 +138,7 @@ def package(pin, step="open", accept=None):
             cal.append(("Memorandum of option recorded", bdays(D, 5)))
         cal += [("Form 17 due from the seller", f17), ("Approve or rescind Form 17", f17_ok), ("Title objections due", title)]
         if cond["pre1978"]: cal.append(("Lead-paint testing ends", lead))
-        cal.append(("Feasibility ends: waive or walk" if code != "C" else "Option fee goes to the seller", feas))
+        cal.append(("Feasibility ends: waive or walk (C: option fee goes to the seller)", feas))
         if code == "C":
             cal += [("Short plat records (target)", add_months(D, ent)), ("Option term ends", term), ("Last extension ends", outside),
                     ("Closing", f"{O['option_close_days']} days after the plat records")]
@@ -170,7 +169,7 @@ def package(pin, step="open", accept=None):
         item = d["item"].format_map(Blank(v0)) + (" (only if you build on the steeper spot)" if d["key"] == "geotech" and not cond["slope"] else "")
         ab = dict(offers["A"]["calendar"]).get("Evidence of funds", feas) if d["ab"] == "funds" else due[d["ab"]]
         dd.append(dict(key=d["key"], item=item, who=d["who"].format_map(Blank(v0)), due_ab=ab, due_c=due[d["c"]], known=known.get(d["key"], "")))
-    docs = [dict(name=d["name"], use=d["use"], terms=d["terms"], source=d["source"], optional=d.get("optional", False),
+    docs = [dict(name=d["name"], use=d["use"], terms=d["terms"], source=d["source"].replace("<pin>", pin), optional=d.get("optional", False),
                  offers=[c for c in "ABC" if applies(d, c, cond)]) for d in lib["documents"]]
     pk = dict(pin=pin, address=v0["address"], city=city, strategy=o["strategy"], plan=o["plan"], ceiling=o["ceiling"], opening=o["opening"],
               step=step, accept=D, made=dt.date.today(), conditions=cond, offers=offers, releases=rel, documents=docs, due_diligence=dd,
@@ -212,10 +211,12 @@ def markdown(pk):
                   "| Parcel | Expected sale | Share of the note | Release price | Note balance after |", "| --- | --- | --- | --- | --- |"]
             L += [f"| {r['parcel']} | {m(r['sale'])} | {m(r['share'])} | {m(r['release'])} | {m(r['balance'])} |" for r in pk["releases"]]
         L.append("")
-    labels = []
-    for c in "ABC":
-        labels += [k for k, _ in of[c]["calendar"] if k not in labels]
     cal = {c: dict(of[c]["calendar"]) for c in "ABC"}
+    first = {}                                   # each deadline sorted by its earliest date across the offers
+    for c in "ABC":
+        for k, d in of[c]["calendar"]:
+            if not isinstance(d, str): first[k] = min(first.get(k, d), d)
+    labels = sorted(first, key=lambda k: first[k])
     L += [f"## Calendar (mutual acceptance {day(pk['accept'])})", "", "| Deadline | A | B | C |", "| --- | --- | --- | --- |"]
     L += [f"| {k} | " + " | ".join(day(cal[c][k]) if k in cal[c] else "" for c in "ABC") + " |" for k in labels]
     L += ["", "Business days skip weekends but not holidays; escrow confirms every date. Pass `--accept YYYY-MM-DD` for the real date.", "",
