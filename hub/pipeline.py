@@ -11,6 +11,7 @@
   python -m hub.pipeline import king-county-deals-2026-10-27.csv      (the map's CSV downloads, a pull of the map's lists, or a batch screen)
   python -m hub.pipeline screen                                         (screens every lead that has no screen card, four at a time)
   python -m hub.pipeline board                                          (refreshes every record; writes board.json and board.md)
+  python -m hub.board_server                                            (the board in your own browser at http://127.0.0.1:8770)
   python -m hub.pipeline show 2826049121
 Records live in data/hub/pipeline/<pin>.json; the board page on claude.ai is filled from board.json. The stage moves forward on its own as the
 screen, comps, underwriting and offer memo appear; negotiating, under contract, closing and owned are your calls. Nothing here holds owner or
@@ -306,7 +307,8 @@ def records():
     return [json.load(open(f, encoding="utf-8")) for f in sorted(glob.glob(os.path.join(PIPE, "[0-9]" * 10 + ".json")))]
 
 
-def cmd_board(a):
+def build():
+    """refresh every record; the board, one row per deal and one per item due"""
     deals, today_list = [], []
     for r in records():
         x = refresh(r); save(r)
@@ -316,17 +318,14 @@ def cmd_board(a):
                           offer=r.get("offer"), numbers=x["numbers"], next=x["next"], cmd=x["cmd"], warnings=x["warnings"], stale=x["stale"], flags=x["flags"],
                           docs=sorted(x["have"]) + [d["kind"] for d in r["docs"]],
                           tasks=[dict(text=t["text"], due=t["due"]) for t in nxt], open_tasks=len(x["open_tasks"]),
-                          updated=max([h["date"] for h in r["history"]] + [r["logged"]])))
+                          note=r.get("note") or "", updated=max([h["date"] for h in r["history"]] + [r["logged"]])))
         for t in x["open_tasks"]:
             if t["due"] and t["due"] <= str(today() + dt.timedelta(7)): today_list.append(dict(pin=r["pin"], address=r["address"], text=t["text"], due=t["due"]))
         today_list += [dict(pin=r["pin"], address=r["address"], text=w, due=str(today())) for w in x["warnings"]]
     today_list.sort(key=lambda t: t["due"])
     counts = {s: sum(d["stage"] == s for d in deals) for s in STAGES + SIDE}
     board = dict(made=str(today()), stages=STAGES, side=SIDE, counts=counts, deals=deals, due=today_list)
-    os.makedirs(PIPE, exist_ok=True)
-    json.dump(board, open(os.path.join(PIPE, "board.json"), "w", encoding="utf-8"), indent=1, default=str)
-    open(os.path.join(PIPE, "board.md"), "w", encoding="utf-8").write(board_md(board))
-    # the board page's two files: one row per deal and one per item due (no notes, reasons typed by hand or owner details)
+    # one row per deal and one per item due: no notes, reasons typed by hand or owner details (the claude.ai board shows these rows)
     order = STAGES + SIDE; n = lambda d, k: d["numbers"].get(k)
     rows = [dict(pin=d["pin"], address=d["address"] or d["pin"], city=d["city"], stage=d["stage"], stage_order=order.index(d["stage"]),
                  since=d["since"], call=d["call"] or "", grade=d["grade"] or "", tags=", ".join(d["tags"]), plan=n(d, "plan") or "",
@@ -335,8 +334,17 @@ def cmd_board(a):
                  open_tasks=d["open_tasks"], flags=", ".join(d["flags"]), stale=", ".join(d["stale"]), updated=d["updated"])
             for d in sorted(deals, key=lambda d: (order.index(d["stage"]), d["address"]))]
     due = [dict(key=f"{t['pin']}-{i}", due=t["due"], pin=t["pin"], address=t["address"] or t["pin"], item=t["text"]) for i, t in enumerate(today_list)]
+    return board, rows, due
+
+
+def cmd_board(a):
+    board, rows, due = build()
+    os.makedirs(PIPE, exist_ok=True)
+    json.dump(board, open(os.path.join(PIPE, "board.json"), "w", encoding="utf-8"), indent=1, default=str)
+    open(os.path.join(PIPE, "board.md"), "w", encoding="utf-8").write(board_md(board))
     json.dump(rows, open(os.path.join(PIPE, "board_deals.json"), "w", encoding="utf-8"), indent=1, default=str)
-    json.dump(due, open(os.path.join(PIPE, "board_due.json"), "w", encoding="utf-8"), indent=1, default=str)
+    with open(os.path.join(PIPE, "board_due.csv"), "w", newline="", encoding="utf-8") as fh:   # CSV, so an empty week still has its columns
+        w = csv.DictWriter(fh, fieldnames=["key", "due", "pin", "address", "item"]); w.writeheader(); w.writerows(due)
     print(board_md(board))
 
 

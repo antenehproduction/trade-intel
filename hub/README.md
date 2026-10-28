@@ -170,7 +170,11 @@ python -m hub.pipeline board
 - **Map lists:** the map's saved deals bring their grade, tags and note; its Not-interested list marks lots not interested, unless the deal
   is already further along. A pull of the map's private store (JSON, `{"p": {pin: entry}}`) imports the same way; Claude can pull it for you
   and saves it under `data/hub/pipeline/imports/`.
-- **Board:** `board` refreshes every record and writes `board.md` and `board.json`, plus `board_deals.json` and `board_due.json` for the
+- **Local board:** `python -m hub.board_server`, then open http://127.0.0.1:8770. It rebuilds from the deal records every time you load or
+  press Rebuild, so it is always current; each lot opens its record and the hub's documents (screen card through letter of intent). It
+  listens on this computer only, uploads nothing, and shows your notes. Stop it with Ctrl+C. In the Claude desktop app it is the
+  `deal-board` preview.
+- **claude.ai board:** `board` refreshes every record and writes `board.md` and `board.json`, plus `board_deals.json` and `board_due.csv` for the
   Deal Pipeline page on claude.ai (https://claude.ai/artifact/SezhBboiZcPLiCDg33xU1F). After a run, ask Claude to refresh the board: it
   uploads the two files and updates the page's sources. The page shows stages, the screen call, plan, ceiling, net, next step, due dates
   and flags; your notes and typed reasons stay in the kit.
@@ -192,6 +196,7 @@ python -m hub.pipeline board
 | `loans.py`, `loan_products.json` | Loan broker: tests every loan product against each offer; the product library with sources |
 | `contracts.py`, `contract_library.json` | Offer package and letter of intent per deal; the documents, clause bank, checklists and Washington rules (SOP 5) |
 | `pipeline.py` | Deal records from lead to closing: stages, decisions, tasks, documents, next step; map and batch imports; the board |
+| `board_server.py` | The pipeline board in your own browser (127.0.0.1:8770), with each deal's record and documents |
 
 ## Data sources (all public, no login)
 
