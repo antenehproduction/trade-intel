@@ -1,0 +1,372 @@
+"""Pipeline (Phase 6): one deal record per lot, from lead to closing: stage, call, grade, decisions, tasks, documents and the next step.
+
+  python -m hub.pipeline add 2826049121 --source "target list" --why "corner NR lot, owner 28 years"   (screens it if there is no screen)
+  python -m hub.pipeline add "2201 NE 120th St" --source "drive for dollars"
+  python -m hub.pipeline decide 2826049121 watch --follow 2026-12-01 --reason "needs 15-25% off"     (SOP 1: pursue, watch or reject)
+  python -m hub.pipeline stage 2826049121 negotiating --note "owner likes C"
+  python -m hub.pipeline stage 2826049121 "under contract" --offer C --accept 2026-11-03            (adds the calendar and due-diligence tasks)
+  python -m hub.pipeline task 2826049121 "Book the SDCI coaching session" --due 2026-11-05
+  python -m hub.pipeline done 2826049121 3
+  python -m hub.pipeline doc 2826049121 "title commitment" "C:/deals/2201/title.pdf"
+  python -m hub.pipeline import king-county-deals-2026-10-27.csv      (the map's CSV downloads, a pull of the map's lists, or a batch screen)
+  python -m hub.pipeline board                                          (refreshes every record; writes board.json and board.md)
+  python -m hub.pipeline show 2826049121
+Records live in data/hub/pipeline/<pin>.json; the board page on claude.ai is filled from board.json. The stage moves forward on its own as the
+screen, comps, underwriting and offer memo appear; negotiating, under contract, closing and owned are your calls. Nothing here holds owner or
+taxpayer names, and your free-text notes stay in the kit (the board page shows numbers, stages, tasks and next steps).
+"""
+import argparse, csv, datetime as dt, glob, json, os, re
+
+from .config import HUB
+
+PIPE = os.path.join(HUB, "pipeline")
+STAGES = ["lead", "screened", "study", "offer", "negotiating", "under contract", "closing", "owned"]
+SIDE = ["watch", "not interested", "lost"]
+OUTPUTS = [("screen card", "screens", ""), ("comps", "comps", ""), ("underwriting", "underwrite", ""), ("offer memo", "deals", ""),
+           ("loan memo", "loans", ""), ("offer package", "contracts", ""), ("letter of intent", "contracts", "_loi")]
+EVIDENCE = {"screen card": "screened", "comps": "study", "underwriting": "study", "offer memo": "offer"}
+REFRESH = {"screen card": "screen", "comps": "comps", "underwriting": "underwrite", "offer memo": "structure"}
+C_LABELS = {"Earnest money (C: option fee) into escrow": "Option fee into escrow",
+            "Feasibility ends: waive or walk (C: option fee goes to the seller)": "Option fee goes to the seller (non-refundable after this)"}
+STALE_DAYS = 30                                  # SOP 6: no study older than a month
+TAGS = {"brrrr": "BRRRR", "flip": "Fix & flip", "hold": "Buy & hold", "hack": "House hack", "build": "New build / spec", "teardown": "Teardown rebuild",
+        "split": "Lot split / short plat", "middle": "Middle housing", "adu": "ADU / DADU", "assemble": "Assemblage", "seller": "Seller financing",
+        "subto": "Subject-to", "nomoney": "No money down", "lease": "Lease option", "wholesale": "Wholesale"}       # the map's strategy tags
+WHY = {"": "No reason", "price": "Price / numbers", "location": "Location", "site": "Lot, slope or access", "zoning": "Zoning",
+       "condition": "Condition", "owner": "Owner won't sell", "other": "Other"}                                     # the map's reject reasons
+today = dt.date.today
+
+
+def path(pin): return os.path.join(PIPE, f"{pin}.json")
+
+
+def street(a):              # "2201 NE 120TH ST" -> "2201 NE 120th St"
+    return " ".join(w if w in ("N", "S", "E", "W", "NE", "NW", "SE", "SW") else w.lower() if w[0].isdigit() else w.capitalize() for w in (a or "").split())
+
+
+def load(pin):
+    return json.load(open(path(pin), encoding="utf-8")) if os.path.exists(path(pin)) else None
+
+
+def save(r):
+    os.makedirs(PIPE, exist_ok=True)
+    json.dump(r, open(path(r["pin"]), "w", encoding="utf-8"), indent=1, default=str)
+
+
+def new(pin, **kw):
+    r = dict(pin=pin, address="", city="", source="", why="", logged=str(today()), stage="lead", stage_since=str(today()), call=None,
+             grade=None, tags=[], note="", follow_up=None, reason=None, offer=None, history=[], tasks=[], docs=[])
+    r.update({k: v for k, v in kw.items() if v is not None}); log(r, "logged", r["source"])
+    return r
+
+
+def log(r, event, note=""):
+    r["history"].append(dict(date=str(today()), event=event, note=note or ""))
+
+
+def move(r, stage, note=""):
+    if stage == r["stage"]: return
+    log(r, f"{r['stage']} -> {stage}", note); r["stage"], r["stage_since"] = stage, str(today())
+
+
+def get(pin):
+    r = load(pin)
+    if not r: raise SystemExit(f"No deal record for {pin}: python -m hub.pipeline add {pin}")
+    return r
+
+
+def rd(sub, pin, suffix=""):
+    f = os.path.join(HUB, sub, f"{pin}{suffix}.json")
+    return json.load(open(f, encoding="utf-8")) if os.path.exists(f) else None
+
+
+def outputs(pin):
+    """which hub documents exist for the lot, with their dates"""
+    have = {}
+    for name, sub, sfx in OUTPUTS:
+        f = os.path.join(HUB, sub, f"{pin}{sfx}.md")
+        if os.path.exists(f): have[name] = dict(path=os.path.relpath(f, os.path.dirname(HUB)).replace("\\", "/"),
+                                                date=dt.date.fromtimestamp(os.path.getmtime(f)))
+    return have
+
+
+def add_task(r, text, due=None, src="you"):
+    n = max([t["id"] for t in r["tasks"]] + [0]) + 1
+    r["tasks"].append(dict(id=n, text=text, due=str(due) if due else None, done=None, src=src))
+
+
+# ---------- refresh: stage from the evidence, numbers, next step ----------
+def refresh(r):
+    pin = r["pin"]; have = outputs(pin); sc, dl = rd("screens", pin), rd("deals", pin)
+    if sc:
+        r["address"] = street(r["address"] or sc["address"]); r["city"] = r["city"] or sc["city"]; r["call"] = sc["call"]
+    if r["stage"] in STAGES:                                     # forward only, and only through the early stages
+        ev = max([STAGES.index(EVIDENCE[k]) for k in have if k in EVIDENCE] + [0])
+        if ev > STAGES.index(r["stage"]) and STAGES.index(r["stage"]) < STAGES.index("negotiating"):
+            move(r, STAGES[ev], "hub outputs")
+    q = (sc or {}).get("quick") or {}; o = (dl or {}).get("offer") or {}
+    nums = dict(likely=q.get("likely_price"), max_offer_70=q.get("max_offer_70"), plan=o.get("strategy") or q.get("best_plan"),
+                ceiling=o.get("ceiling"), opening=o.get("opening"))
+    if o.get("options"):
+        a = next(x for x in o["options"] if x["code"] == "A")
+        nums.update(net=a["ours"]["net"], roc=a["ours"]["roc"], cash_in=a["ours"]["cash_in"], menu={x["code"]: x["max"] for x in o["options"]})
+    stale = [k for k in ("screen card", "comps", "underwriting", "offer memo") if k in have and (today() - have[k]["date"]).days > STALE_DAYS]
+    step, cmd = next_step(r, have, stale, nums)
+    open_tasks = sorted([t for t in r["tasks"] if not t["done"]], key=lambda t: t["due"] or "9999")
+    warn = []
+    if r["stage"] == "under contract":
+        feas = next((t for t in open_tasks if t["src"] == "contract" and t["text"].startswith(("Feasibility ends", "Option fee goes"))), None)
+        dd = [t for t in open_tasks if t["src"] == "dd"]
+        if feas and feas["due"] and dd and (dt.date.fromisoformat(feas["due"]) - today()).days <= 3:
+            warn.append(f"Feasibility ends {feas['due']} with {len(dd)} due-diligence item{'s' if len(dd) > 1 else ''} open: do not waive until they are done (SOP 5)")
+    if r["stage"] == "watch" and r.get("follow_up") and r["follow_up"] <= str(today()): warn.append(f"Follow-up was due {r['follow_up']}")
+    flags = [c["check"] for c in (sc or {}).get("checks", []) if c["status"] != "ok"]
+    return dict(have=have, numbers=nums, stale=stale, next=step, cmd=cmd, open_tasks=open_tasks, warnings=warn, flags=flags)
+
+
+def next_step(r, have, stale, nums):
+    pin, s = r["pin"], r["stage"]
+    if s == "not interested": return f"None: not interested ({r.get('reason') or 'no reason'})", ""
+    if s == "lost": return "None: lost", ""
+    if s == "owned": return "Start the work; record the sale or the lease when it happens", ""
+    if s == "watch":
+        return (f"Follow up on {r['follow_up']}; re-run the screen first" if r.get("follow_up") else "Set a follow-up date",
+                f"python -m hub.pipeline decide {pin} watch --follow YYYY-MM-DD" if not r.get("follow_up") else f"python -m hub.screen {pin}")
+    if stale and s in ("study", "offer", "negotiating"):
+        k = stale[0]; return f"Refresh the {k} (over a month old), then everything after it", f"python -m hub.{REFRESH[k]} {pin}"
+    if s == "lead": return "Screen it (SOP 1)", f"python -m hub.screen {pin}"
+    if s == "screened":
+        c = r.get("call")
+        if c == "Reject": return "Decide: reject with the reason, or say why it stays", f'python -m hub.pipeline decide {pin} reject --reason "..."'
+        if c == "Watch": return "Decide: watch with a follow-up date, or pursue at a lower price", f"python -m hub.pipeline decide {pin} watch --follow YYYY-MM-DD"
+        return "Comps (SOP 2)", f"python -m hub.comps {pin}"
+    for name, mod, label in (("comps", "comps", "Comps (SOP 2)"), ("underwriting", "underwrite", "Underwriting (SOP 3)"),
+                             ("offer memo", "structure", "Offer menu (SOP 4)"), ("loan memo", "loans", "Loan options"),
+                             ("offer package", "contracts", "Offer package and letter of intent (SOP 5)")):
+        if name == "loan memo" and nums.get("ceiling") and nums.get("likely") and nums["ceiling"] < .85 * nums["likely"] and s in ("study", "offer"):
+            return (f"Ceiling is {round(100 * nums['ceiling'] / nums['likely'])}% of the likely price: an offer that far under market rarely lands, "
+                    "so watch it with a follow-up date", f"python -m hub.pipeline decide {pin} watch --follow YYYY-MM-DD")
+        if name not in have and s in ("study", "offer"):
+            return label, f"python -m hub.{mod} {pin}"
+    if s in ("study", "offer"):
+        return "Send the letter of intent, then log the owner's answer", f'python -m hub.pipeline stage {pin} negotiating --note "..."'
+    if s == "negotiating":
+        return ("Owner picks A, B or C: the attorney drafts it, then record the signed date",
+                f"python -m hub.pipeline stage {pin} \"under contract\" --offer A --accept YYYY-MM-DD")
+    t = next((t for t in sorted(r["tasks"], key=lambda t: t["due"] or "9999") if not t["done"]), None)
+    return (f"{t['text']}" + (f" (due {t['due']})" if t["due"] else ""), f"python -m hub.pipeline done {pin} {t['id']}") if t else \
+           ("Move to closing" if s == "under contract" else "Record the closing", f'python -m hub.pipeline stage {pin} {"closing" if s == "under contract" else "owned"}')
+
+
+# ---------- commands ----------
+def cmd_add(a):
+    from .screen import find_pin
+    pin = find_pin(a.lot); r = load(pin)
+    if r:
+        if a.source: r["source"] = a.source
+        if a.why: r["why"] = a.why
+        log(r, "logged again", a.source or "")
+    else:
+        r = new(pin, source=a.source or "", why=a.why or "")
+    if not a.no_screen and not rd("screens", pin):
+        from .screen import screen
+        s = screen(pin); r["address"], r["city"], r["call"] = s["address"], s["city"], s["call"]
+    finish(r)
+
+
+def finish(r):
+    refresh(r); save(r); print(show(r))
+
+
+def cmd_decide(a):
+    r = get(a.pin)
+    if a.grade: r["grade"] = a.grade.upper()
+    if a.call == "pursue":
+        if r["stage"] in SIDE or STAGES.index(r["stage"]) < STAGES.index("study"): move(r, "study", a.reason or "pursue")
+    elif a.call == "watch":
+        if not a.follow: raise SystemExit("Watch needs a follow-up date: --follow YYYY-MM-DD (SOP 1)")
+        r["follow_up"] = a.follow; move(r, "watch", a.reason or "")
+        add_task(r, "Follow up: re-run the screen and call the owner", a.follow, "watch")
+    else:
+        r["reason"] = a.reason or "no reason"; move(r, "not interested", r["reason"])
+    log(r, f"decision: {a.call}", a.reason or ""); finish(r)
+
+
+def cmd_stage(a):
+    r = get(a.pin); st = a.stage.lower()
+    if st not in STAGES + SIDE: raise SystemExit(f"Stage must be one of: {', '.join(STAGES + SIDE)}")
+    if st == "under contract":
+        if not (a.offer and a.accept): raise SystemExit("Under contract needs --offer A|B|C and --accept YYYY-MM-DD (the mutual acceptance date)")
+        from .contracts import package
+        pk = package(r["pin"], a.step, a.accept); code = a.offer.upper(); x = pk["offers"][code]
+        r["offer"] = dict(code=code, accept=a.accept, step=a.step, price=x["price"])
+        r["tasks"] = [t for t in r["tasks"] if t["done"] or t["src"] not in ("contract", "dd")]     # a new date replaces the old schedule
+        for label, d in x["calendar"]:
+            if label.startswith("Mutual acceptance"): continue
+            add_task(r, C_LABELS.get(label, label) if code == "C" else re.sub(r" \(C: [^)]*\)", "", label), None if isinstance(d, str) else d, "contract")
+        for d in pk["due_diligence"]:
+            due = d["due_c"] if code == "C" else d["due_ab"]
+            add_task(r, d["item"] + (f" ({due})" if isinstance(due, str) else ""), None if isinstance(due, str) else due, "dd")
+    if st == "closing":
+        lib = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "contract_library.json"), encoding="utf-8"))
+        code = (r.get("offer") or {}).get("code", "A")
+        for c in lib["closing"]:
+            if code in c["offers"]: add_task(r, c["item"], None, "closing")
+    if st == "not interested": r["reason"] = a.note or r.get("reason")
+    move(r, st, a.note or ""); finish(r)
+
+
+def cmd_task(a):
+    r = get(a.pin); add_task(r, a.text, a.due); finish(r)
+
+
+def cmd_done(a):
+    r = get(a.pin); t = next((t for t in r["tasks"] if t["id"] == a.id), None)
+    if not t: raise SystemExit(f"No task {a.id} on {a.pin}")
+    t["done"] = str(today()); log(r, "done", t["text"]); finish(r)
+
+
+def cmd_doc(a):
+    r = get(a.pin); r["docs"].append(dict(kind=a.kind, where=a.where, added=str(today()))); log(r, "document", a.kind); finish(r)
+
+
+def map_entries(f):
+    """the map's lists: its CSV downloads, or a JSON pull of its store ({pin: entry}, or bucket documents {"p": {pin: entry}})"""
+    if f.lower().endswith(".csv"):
+        rows = list(csv.DictReader(open(f, encoding="utf-8-sig")))
+        if rows and "call" in rows[0]: return "batch", rows
+        out = {}
+        for x in rows:
+            pin = re.sub(r"\D", "", x.get("PIN", ""))
+            if "Deal grade" in x:
+                out[pin] = dict(s="d", g=x["Deal grade"] or None, tg=[t.strip() for t in (x.get("Strategies") or "").split(";") if t.strip()],
+                                n=x.get("Notes") or "", a=x.get("Address"), c=x.get("City"), t=x.get("Saved"))
+            else:
+                out[pin] = dict(s="r", w=x.get("Reason") or "", a=x.get("Address"), c=x.get("City"), t=x.get("Rejected"))
+        return "map", out
+    j = json.load(open(f, encoding="utf-8"))
+    docs = j.get("docs", j) if isinstance(j, dict) else j
+    if isinstance(docs, list):
+        out = {}
+        for d in docs: out.update((d.get("data", d) or {}).get("p", {}))
+        return "map", out
+    return "map", docs.get("p", docs)
+
+
+def cmd_import(a):
+    kind, data = map_entries(a.file); n = dict(new=0, updated=0, skipped=0)
+    if kind == "batch":
+        calls = {c.strip() for c in a.calls.split(",")}
+        for x in data:
+            if x["call"] not in calls: continue
+            r = load(x["pin"])
+            if r: n["skipped"] += 1; continue
+            r = new(x["pin"], address=x["addr"], source="target list", why=x["why"], call=x["call"]); move(r, "screened", "batch screen")
+            refresh(r); save(r); n["new"] += 1
+    else:
+        for pin, e in data.items():
+            if not re.fullmatch(r"\d{10}", pin): continue
+            r = load(pin); existed = r is not None; tags = [TAGS.get(t, t) for t in e.get("tg") or []]
+            if e.get("s") == "r":
+                why = WHY.get(e.get("w") or "", e.get("w") or "No reason")
+                if r and r["stage"] not in ("lead", "screened", "watch", "not interested"): n["skipped"] += 1; continue   # an active deal is your call
+                r = r or new(pin, address=e.get("a") or "", city=e.get("c") or "", source="map")
+                r["reason"] = why; move(r, "not interested", f"map: {why}")
+            else:
+                r = r or new(pin, address=e.get("a") or "", city=e.get("c") or "", source="map")
+                r["grade"] = e.get("g") or r["grade"]; r["tags"] = tags or r["tags"]; r["note"] = e.get("n") or r["note"]
+            n["updated" if existed else "new"] += 1
+            refresh(r); save(r)
+    print(f"Imported from {os.path.basename(a.file)}: {n['new']} new, {n['updated']} updated, {n['skipped']} left alone (already further along)")
+
+
+def records():
+    return [json.load(open(f, encoding="utf-8")) for f in sorted(glob.glob(os.path.join(PIPE, "[0-9]" * 10 + ".json")))]
+
+
+def cmd_board(a):
+    deals, today_list = [], []
+    for r in records():
+        x = refresh(r); save(r)
+        nxt = x["open_tasks"][:3]
+        deals.append(dict(pin=r["pin"], address=r["address"], city=r["city"], stage=r["stage"], since=r["stage_since"], call=r["call"],
+                          grade=r["grade"], tags=r["tags"], source=r["source"], follow_up=r.get("follow_up"), reason=r.get("reason"),
+                          offer=r.get("offer"), numbers=x["numbers"], next=x["next"], cmd=x["cmd"], warnings=x["warnings"], stale=x["stale"], flags=x["flags"],
+                          docs=sorted(x["have"]) + [d["kind"] for d in r["docs"]],
+                          tasks=[dict(text=t["text"], due=t["due"]) for t in nxt], open_tasks=len(x["open_tasks"]),
+                          updated=max([h["date"] for h in r["history"]] + [r["logged"]])))
+        for t in x["open_tasks"]:
+            if t["due"] and t["due"] <= str(today() + dt.timedelta(7)): today_list.append(dict(pin=r["pin"], address=r["address"], text=t["text"], due=t["due"]))
+        today_list += [dict(pin=r["pin"], address=r["address"], text=w, due=str(today())) for w in x["warnings"]]
+    today_list.sort(key=lambda t: t["due"])
+    counts = {s: sum(d["stage"] == s for d in deals) for s in STAGES + SIDE}
+    board = dict(made=str(today()), stages=STAGES, side=SIDE, counts=counts, deals=deals, due=today_list)
+    os.makedirs(PIPE, exist_ok=True)
+    json.dump(board, open(os.path.join(PIPE, "board.json"), "w", encoding="utf-8"), indent=1, default=str)
+    open(os.path.join(PIPE, "board.md"), "w", encoding="utf-8").write(board_md(board))
+    # the board page's two files: one row per deal and one per item due (no notes, reasons typed by hand or owner details)
+    order = STAGES + SIDE; n = lambda d, k: d["numbers"].get(k)
+    rows = [dict(pin=d["pin"], address=d["address"] or d["pin"], city=d["city"], stage=d["stage"], stage_order=order.index(d["stage"]),
+                 since=d["since"], call=d["call"] or "", grade=d["grade"] or "", tags=", ".join(d["tags"]), plan=n(d, "plan") or "",
+                 likely=n(d, "likely"), ceiling=n(d, "ceiling"), opening=n(d, "opening"), net=n(d, "net"), cash_in=n(d, "cash_in"),
+                 next_step=d["next"], next_task=d["tasks"][0]["text"] if d["tasks"] else "", next_due=(d["tasks"][0]["due"] if d["tasks"] else None) or "",
+                 open_tasks=d["open_tasks"], flags=", ".join(d["flags"]), stale=", ".join(d["stale"]), updated=d["updated"])
+            for d in sorted(deals, key=lambda d: (order.index(d["stage"]), d["address"]))]
+    due = [dict(key=f"{t['pin']}-{i}", due=t["due"], pin=t["pin"], address=t["address"] or t["pin"], item=t["text"]) for i, t in enumerate(today_list)]
+    json.dump(rows, open(os.path.join(PIPE, "board_deals.json"), "w", encoding="utf-8"), indent=1, default=str)
+    json.dump(due, open(os.path.join(PIPE, "board_due.json"), "w", encoding="utf-8"), indent=1, default=str)
+    print(board_md(board))
+
+
+def money(v): return f"${v:,.0f}" if v else "—"
+
+
+def board_md(b):
+    L = [f"# Deal pipeline · {b['made']}", "", " · ".join(f"{s}: {b['counts'][s]}" for s in b["stages"] + b["side"] if b["counts"][s]), "",
+         "## Due in the next 7 days", ""]
+    L += [f"- {t['due']} · {t['address'] or t['pin']}: {t['text']}" for t in b["due"]] or ["- Nothing due."]
+    for s in b["stages"] + b["side"]:
+        ds = [d for d in b["deals"] if d["stage"] == s]
+        if not ds: continue
+        L += ["", f"## {s[0].upper() + s[1:]} ({len(ds)})", "", "| Lot | Call | Grade | Plan | Ceiling | Next step |", "| --- | --- | --- | --- | --- | --- |"]
+        L += [f"| {d['address'] or d['pin']} ({d['pin']}) | {d['call'] or ''} | {d['grade'] or ''} | {d['numbers'].get('plan') or ''} | "
+              f"{money(d['numbers'].get('ceiling'))} | {d['next']}" + (f" `{d['cmd']}`" if d["cmd"] else "") + " |" for d in ds]
+    return "\n".join(L)
+
+
+def show(r):
+    x = refresh(r); n = x["numbers"]
+    L = [f"# {r['address'] or r['pin']}, {r['city']} · {r['stage']} since {r['stage_since']}", "",
+         f"PIN {r['pin']} · source: {r['source'] or '—'} · call: {r['call'] or '—'} · grade: {r['grade'] or '—'}"
+         + (f" · tags: {', '.join(r['tags'])}" if r["tags"] else "") + (f" · follow up {r['follow_up']}" if r.get("follow_up") else ""), ""]
+    if r.get("why"): L += [f"Why it came up: {r['why']}", ""]
+    if n.get("ceiling"):
+        L += [f"Plan: {n['plan']} · ceiling {money(n['ceiling'])}, open at {money(n['opening'])} · likely {money(n['likely'])}"
+              + (f" · net at the top {money(n['net'])} ({n['roc']}%), cash in {money(n['cash_in'])}" if n.get("net") else ""), ""]
+    elif n.get("likely"): L += [f"Likely price {money(n['likely'])} · 70% max offer {money(n['max_offer_70'])} · {n.get('plan') or ''}", ""]
+    if r.get("offer"): L += [f"Offer {r['offer']['code']} at {money(r['offer']['price'])}, mutual acceptance {r['offer']['accept']}", ""]
+    L += [f"**Next:** {x['next']}" + (f"  \n`{x['cmd']}`" if x["cmd"] else ""), ""] + [f"> {w}" for w in x["warnings"]]
+    if x["stale"]: L.append(f"> Over a month old: {', '.join(x['stale'])} (SOP 6)")
+    L += ["", "## Documents", ""] + [f"- {k}: {v['path']} ({v['date']})" for k, v in x["have"].items()] + [f"- {d['kind']}: {d['where']} ({d['added']})" for d in r["docs"]]
+    L += ["", "## Tasks", ""] + [f"- [{'x' if t['done'] else ' '}] {t['id']}. {t['text']}" + (f" · due {t['due']}" if t["due"] else "") for t in r["tasks"]] or ["- None"]
+    L += ["", "## History", ""] + [f"- {h['date']} {h['event']}" + (f": {h['note']}" if h["note"] else "") for h in r["history"]]
+    if r.get("note"): L += ["", f"Note: {r['note']}"]
+    return "\n".join(L)
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(); sp = ap.add_subparsers(dest="cmd", required=True)
+    p = sp.add_parser("add"); p.add_argument("lot"); p.add_argument("--source"); p.add_argument("--why"); p.add_argument("--no-screen", action="store_true")
+    p = sp.add_parser("decide"); p.add_argument("pin"); p.add_argument("call", choices=["pursue", "watch", "reject"]); p.add_argument("--reason")
+    p.add_argument("--follow"); p.add_argument("--grade", choices=list("ABCDabcd"))
+    p = sp.add_parser("stage"); p.add_argument("pin"); p.add_argument("stage"); p.add_argument("--note"); p.add_argument("--offer", choices=list("ABCabc"))
+    p.add_argument("--accept"); p.add_argument("--step", choices=["open", "max"], default="open")
+    p = sp.add_parser("task"); p.add_argument("pin"); p.add_argument("text"); p.add_argument("--due")
+    p = sp.add_parser("done"); p.add_argument("pin"); p.add_argument("id", type=int)
+    p = sp.add_parser("doc"); p.add_argument("pin"); p.add_argument("kind"); p.add_argument("where")
+    p = sp.add_parser("import"); p.add_argument("file"); p.add_argument("--calls", default="Pursue", help="batch screen: which calls become leads")
+    sp.add_parser("board")
+    p = sp.add_parser("show"); p.add_argument("pin")
+    a = ap.parse_args()
+    if a.cmd == "show": print(show(get(a.pin)))
+    else: globals()["cmd_" + a.cmd](a)

@@ -141,6 +141,38 @@ The documents, clause bank, checklists and rules live in `hub/contract_library.j
 This is term language for a Washington real estate attorney to draft from, not contract text or legal advice: nothing is signed until the attorney
 has reviewed it, and no contingency is waived until its checklist line is done.
 
+## Pipeline (Phase 6)
+
+One deal record per lot, from lead to closing, in `data/hub/pipeline/<pin>.json`: source, why it came up, stage, screen call, grade and
+strategy tags, follow-up date, the offer signed, history, tasks and documents.
+
+```
+python -m hub.pipeline add 2826049121 --source "target list" --why "corner NR lot"   # SOP 1: log a lead (screens it if needed)
+python -m hub.pipeline decide 2826049121 watch --follow 2026-12-01 --reason "needs 15-25% off"   # pursue, watch or reject
+python -m hub.pipeline stage 2826049121 negotiating --note "owner likes C"
+python -m hub.pipeline stage 2826049121 "under contract" --offer C --accept 2026-11-03    # adds every deadline and due-diligence item as a task
+python -m hub.pipeline stage 2826049121 closing                                            # adds the closing checklist
+python -m hub.pipeline task 2826049121 "Book the SDCI coaching session" --due 2026-11-05
+python -m hub.pipeline done 2826049121 3
+python -m hub.pipeline doc 2826049121 "title commitment" "C:/deals/2201/title.pdf"
+python -m hub.pipeline import king-county-deals-2026-10-27.csv    # the map's "My deals" or "Not interested" CSV
+python -m hub.pipeline import data/hub/screens/batch-2026-10-26.csv --calls "Pursue,Pursue with terms"
+python -m hub.pipeline show 2826049121
+python -m hub.pipeline board
+```
+
+- **Stages:** lead, screened, study, offer, negotiating, under contract, closing, owned; and watch, not interested, lost. A record moves
+  forward on its own as the screen, comps, underwriting and offer memo appear; negotiating and later are your calls.
+- **Next step:** every record says what to do next and the command for it: the next SOP step, a refresh when a study is over a month
+  old (SOP 6), "watch it" when the ceiling is under 85% of the likely price, or the earliest open task once under contract. If feasibility
+  ends within 3 days with due-diligence items open, it warns you not to waive (SOP 5).
+- **Map lists:** the map's saved deals bring their grade, tags and note; its Not-interested list marks lots not interested, unless the deal
+  is already further along. A pull of the map's private store (JSON) imports the same way.
+- **Board:** `board` refreshes every record and writes `board.md` and `board.json`, plus `board_deals.json` and `board_due.json` for the
+  Deal Pipeline page on claude.ai (https://claude.ai/artifact/SezhBboiZcPLiCDg33xU1F). After a run, ask Claude to refresh the board: it
+  uploads the two files and updates the page's sources. The page shows stages, the screen call, plan, ceiling, net, next step, due dates
+  and flags; your notes and typed reasons stay in the kit.
+
 ## Files
 
 | File | What it does |
@@ -157,6 +189,7 @@ has reviewed it, and no contingency is waived until its checklist line is done.
 | `structure.py` | Seller profile, ceiling, offer menu with seller nets, deal record (SOP 4) |
 | `loans.py`, `loan_products.json` | Loan broker: tests every loan product against each offer; the product library with sources |
 | `contracts.py`, `contract_library.json` | Offer package and letter of intent per deal; the documents, clause bank, checklists and Washington rules (SOP 5) |
+| `pipeline.py` | Deal records from lead to closing: stages, decisions, tasks, documents, next step; map and batch imports; the board |
 
 ## Data sources (all public, no login)
 
