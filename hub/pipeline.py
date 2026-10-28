@@ -9,6 +9,7 @@
   python -m hub.pipeline done 2826049121 3
   python -m hub.pipeline doc 2826049121 "title commitment" "C:/deals/2201/title.pdf"
   python -m hub.pipeline import king-county-deals-2026-10-27.csv      (the map's CSV downloads, a pull of the map's lists, or a batch screen)
+  python -m hub.pipeline screen                                         (screens every lead that has no screen card, four at a time)
   python -m hub.pipeline board                                          (refreshes every record; writes board.json and board.md)
   python -m hub.pipeline show 2826049121
 Records live in data/hub/pipeline/<pin>.json; the board page on claude.ai is filled from board.json. The stage moves forward on its own as the
@@ -99,7 +100,8 @@ def add_task(r, text, due=None, src="you"):
 def refresh(r):
     pin = r["pin"]; have = outputs(pin); sc, dl = rd("screens", pin), rd("deals", pin)
     if sc:
-        r["address"] = street(r["address"] or sc["address"]); r["city"] = r["city"] or sc["city"]; r["call"] = sc["call"]
+        r["address"] = r["address"] or sc["address"]; r["city"] = r["city"] or sc["city"]; r["call"] = sc["call"]
+    r["address"] = street(re.sub(r"\s+\d{5}$", "", r["address"] or ""))         # the map adds the ZIP to its addresses
     if r["stage"] in STAGES:                                     # forward only, and only through the early stages
         ev = max([STAGES.index(EVIDENCE[k]) for k in have if k in EVIDENCE] + [0])
         if ev > STAGES.index(r["stage"]) and STAGES.index(r["stage"]) < STAGES.index("negotiating"):
@@ -280,6 +282,26 @@ def cmd_import(a):
     print(f"Imported from {os.path.basename(a.file)}: {n['new']} new, {n['updated']} updated, {n['skipped']} left alone (already further along)")
 
 
+def cmd_screen(a):
+    """SOP 1 for every lead that has no screen card yet (or the PINs given), four at a time"""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    from .screen import screen, target_row
+    todo = a.pins or [r["pin"] for r in records() if r["stage"] == "lead" and not rd("screens", r["pin"])]
+    if not todo: print("Every lead has a screen card."); return
+    print(f"screening {len(todo)} leads", flush=True); target_row(todo[0])     # load the shared tables once, before the threads start
+    calls = {}
+    with ThreadPoolExecutor(4) as ex:
+        jobs = {ex.submit(screen, pin): pin for pin in todo}
+        for i, j in enumerate(as_completed(jobs), 1):
+            pin = jobs[j]
+            try: calls[pin] = j.result()["call"]
+            except Exception as e: calls[pin] = f"error: {str(e)[:80]}"
+            if i % 10 == 0 or i == len(todo): print(f"  {i}/{len(todo)} done", flush=True)
+    for pin, c in calls.items():
+        r = load(pin)
+        if r and not c.startswith("error"): refresh(r); save(r)
+    for c in sorted(set(calls.values())): print(f"{c}: {sum(v == c for v in calls.values())}")
+
 def records():
     return [json.load(open(f, encoding="utf-8")) for f in sorted(glob.glob(os.path.join(PIPE, "[0-9]" * 10 + ".json")))]
 
@@ -365,6 +387,7 @@ if __name__ == "__main__":
     p = sp.add_parser("done"); p.add_argument("pin"); p.add_argument("id", type=int)
     p = sp.add_parser("doc"); p.add_argument("pin"); p.add_argument("kind"); p.add_argument("where")
     p = sp.add_parser("import"); p.add_argument("file"); p.add_argument("--calls", default="Pursue", help="batch screen: which calls become leads")
+    p = sp.add_parser("screen"); p.add_argument("pins", nargs="*", help="default: every lead with no screen card")
     sp.add_parser("board")
     p = sp.add_parser("show"); p.add_argument("pin")
     a = ap.parse_args()

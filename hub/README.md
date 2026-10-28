@@ -157,6 +157,7 @@ python -m hub.pipeline done 2826049121 3
 python -m hub.pipeline doc 2826049121 "title commitment" "C:/deals/2201/title.pdf"
 python -m hub.pipeline import king-county-deals-2026-10-27.csv    # the map's "My deals" or "Not interested" CSV
 python -m hub.pipeline import data/hub/screens/batch-2026-10-26.csv --calls "Pursue,Pursue with terms"
+python -m hub.pipeline screen                                   # screen every lead that has no screen card yet (SOP 1)
 python -m hub.pipeline show 2826049121
 python -m hub.pipeline board
 ```
@@ -167,7 +168,8 @@ python -m hub.pipeline board
   old (SOP 6), "watch it" when the ceiling is under 85% of the likely price, or the earliest open task once under contract. If feasibility
   ends within 3 days with due-diligence items open, it warns you not to waive (SOP 5).
 - **Map lists:** the map's saved deals bring their grade, tags and note; its Not-interested list marks lots not interested, unless the deal
-  is already further along. A pull of the map's private store (JSON) imports the same way.
+  is already further along. A pull of the map's private store (JSON, `{"p": {pin: entry}}`) imports the same way; Claude can pull it for you
+  and saves it under `data/hub/pipeline/imports/`.
 - **Board:** `board` refreshes every record and writes `board.md` and `board.json`, plus `board_deals.json` and `board_due.json` for the
   Deal Pipeline page on claude.ai (https://claude.ai/artifact/SezhBboiZcPLiCDg33xU1F). After a run, ask Claude to refresh the board: it
   uploads the two files and updates the page's sources. The page shows stages, the screen call, plan, ceiling, net, next step, due dates
