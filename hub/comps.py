@@ -335,8 +335,8 @@ def markdown(o):
               + (f", renovated {sj['yr_reno']:.0f}" if sj.get("yr_reno") else "") + f", condition {sj['cond']:.0f}, grade {sj['grade']:.0f}.", "",
               f"Value {m(g['low'])} to {m(g['high'])}, base **{m(g['base'])}** ({m(g['per_sf'])}/sf). Base is the median adjusted sale; low and high are the 25th and 75th percentiles of " + ("all comps" if g.get("thin") else "the comps without flags") + ".", ""]
         if g["note"]: L += [f"_{g['note']}._", ""]
-        L += ["| Sale | Date | Price | Mi | Sf | Lot | Built / reno | Cond | Bd/Ba | " + " | ".join(c.title() for c in COLS) + " | Adjusted | Flags |",
-              "| --- " * (12 + len(COLS)) + "|"]
+        head = ["Sale", "Date", "Price", "Mi", "Sf", "Lot", "Built / reno", "Cond", "Bd/Ba"] + [c.title() for c in COLS] + ["Adjusted", "Flags"]
+        L += ["| " + " | ".join(head) + " |", "| --- " * len(head) + "|"]
         for r in g["comps"]:
             L.append(f"| [{r['addr']}]({r['link']}) | {r['date']} | {m(r['price'])} | {r['mi']} | {r['sf']:,} | {r['lot']:,} | {r['yb']}{' / ' + str(r['reno']) if r['reno'] else ''} | "
                      f"{r['cond']} | {r['beds']}/{r['baths']:g} | " + " | ".join(k(r["adj"][c]) for c in COLS) + f" | **{m(r['adjusted'])}** | {'; '.join(r['flags'])} |")
