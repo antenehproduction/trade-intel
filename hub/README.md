@@ -81,6 +81,16 @@ and sell all the lots, and build to sell (no demolition, no interim rent). Each 
 - the most you can pay under the 70% and 65% rules, at $250k net and at 20% on cost, and the ceiling (the lower of the 70% rule and the profit bar);
 - every cost line, and a sensitivity grid of purchase price against finished values plus hard cost ±$30/sf.
 
+**New-build exception to the 70% rule** (`BUILD_EXCEPTION` in `config.py`; owner, 2026-10-27). Build costs alone often pass 70% of resale,
+so a build-to-sell plan may skip the 70% rule, but only when all three tests hold:
+
+- **Location:** new townhomes nearby resell at $550/sf or more, or a Link station is within half a mile;
+- **Higher margin:** at the price, $250k net **and** 25% on cost (the usual bar is $250k or 20%);
+- **Less development risk:** no loss in the stress case, and no slope, wetland, flood, missing-sewer or unmodelled-zone flag.
+
+The exception price is the highest that keeps all three (open at 90% of it). The underwriting lists the tests for every build plan; the
+offer memo says when the ceiling is an exception, and the pipeline holds the deal until you put it in the Close bucket.
+
 Construction loans follow the criteria (90% of cost, capped at 85% of finished value) at prime + 3 points with 2 points of fees; hold loans
 are 75% of value at 1.30 debt-service cover, never refinancing out more than the debt plus your own cash. Rates come from FRED on the day.
 Sale costs include Washington's graduated excise tax plus the 0.5% local tax, on top of 4.5% commission and 1% escrow.
@@ -173,7 +183,7 @@ python -m hub.pipeline board
   forward on its own as the screen, comps, underwriting and offer memo appear; negotiating and later are your calls.
 - **Next step:** every record says what to do next and the command for it: the next SOP step, a refresh when a study is over a month
   old (SOP 6), "watch it" when the best offer is under 85% of market value, "reject or watch" when no plan clears the profit bars or the
-  lot sold in the last two years, or the earliest open task once under contract. If feasibility ends within 3 days with due-diligence
+  lot sold in the last two years, "put it in Close" when the price is a new-build exception, or the earliest open task once under contract. If feasibility ends within 3 days with due-diligence
   items open, it warns you not to waive (SOP 5).
 - **Grades:** every studied deal gets the rubric's grade (`GRADING` in `config.py`). **A** offer A (cash) reaches 85% of market value;
   **B** offer B or C does; **C** the best offer reaches 70%; **D** below that, no plan clears the bars, a sale in the last two years, or a

@@ -105,7 +105,7 @@ def add_task(r, text, due=None, src="you"):
 def refresh(r):
     pin = r["pin"]; have = outputs(pin); sc, dl = rd("screens", pin), rd("deals", pin)
     if sc:
-        r["address"] = r["address"] or sc["address"]; r["city"] = r["city"] or sc["city"]; r["call"] = sc["call"]
+        r["address"] = r["address"] or sc["address"]; r["city"] = sc["city"] or r["city"]; r["call"] = sc["call"]   # the latest screen spells the city right
     r["address"] = street(re.sub(r"\s+\d{5}$", "", r["address"] or ""))         # the map adds the ZIP to its addresses
     if r["stage"] in STAGES:                                     # forward only, and only through the early stages
         ev = max([STAGES.index(EVIDENCE[k]) for k in have if k in EVIDENCE] + [0])
@@ -122,8 +122,10 @@ def refresh(r):
         from .comps import market_value
         nums["market"], nums["values"] = market_value(pin)
     uw = rd("underwrite", pin)
-    if uw and not o.get("options") and not any(s["max"]["base"].get("ceiling") for s in uw["strategies"] if s["cases"]["base"]["kind"] == "sell"):
-        nums["no_plan"] = True                     # the underwriting ran and no sale plan clears the bars at any price
+    if uw and not o.get("options") and not any(s["max"]["base"].get("ceiling") or (s.get("exception") or {}).get("ceiling")
+                                               for s in uw["strategies"] if s["cases"]["base"]["kind"] == "sell"):
+        nums["no_plan"] = True                     # the underwriting ran and no sale plan clears the bars (or the build exception) at any price
+    if o.get("exception"): nums["exception"] = True
     sale = ((dl or {}).get("profile") or {}).get("last_market_sale")
     if sale and (today() - dt.date.fromisoformat(sale["date"])).days < G["recent_sale_years"] * 365.25: nums["recent_sale"] = sale
     r["rubric"], r["grade_why"] = rubric(sc, nums)
@@ -163,6 +165,7 @@ def rubric(sc, nums):
     if nums.get("recent_sale"):
         g = "D"; why.append(f"sold for {k(nums['recent_sale']['price'])} in {nums['recent_sale']['date'][:7]}: a new owner rarely sells")
     if stops: g = "D"; why.append("hard stop: " + ", ".join(stops).lower())
+    if nums.get("exception"): why.append("priced as a new-build exception to the 70% rule: needs your sign-off")
     return g, "; ".join(why)
 
 
@@ -220,6 +223,9 @@ def next_step(r, have, stale, nums):
         if name == "loan memo" and s in ("study", "offer") and nums.get("best") and nums.get("market") and nums["best"] < G["offer_lands"] * nums["market"]:
             return (f"The best offer ({nums['best_code']}) is {int(100 * nums['best'] / nums['market'])}% of market value {money(nums['market'])}: "
                     "an offer that far under market rarely lands, so watch it with a follow-up date", f"python -m hub.pipeline decide {pin} watch --follow YYYY-MM-DD")
+        if name == "loan memo" and s in ("study", "offer") and nums.get("exception") and r.get("bucket") != BUCKETS["close"][0]:
+            return ("New-build exception to the 70% rule: read the three tests in the offer memo; put it in Close to go ahead (SOP 3)",
+                    f"python -m hub.pipeline mark {pin} --bucket close")
         if name not in have and s in ("study", "offer"):
             return label, f"python -m hub.{mod} {pin}"
     if s in ("study", "offer"):

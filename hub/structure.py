@@ -14,7 +14,7 @@ Public records only: no owner or taxpayer names or mailing addresses are read. N
 import argparse, json, os, time
 import pandas as pd
 
-from .config import COSTS as C, CRITERIA as K, DATA, GRADING as G, HUB, OFFER as O
+from .config import BUILD_EXCEPTION as X, COSTS as C, CRITERIA as K, DATA, GRADING as G, HUB, OFFER as O
 from . import underwrite as U
 from .comps import market_value
 
@@ -86,12 +86,16 @@ def menu(L, key):
         return r["net"] + land_draw(P) * rc * saved / 12 + P * C["tax"] * saved / 12 - r.get("interim_rent", 0)
 
     mx = U.max_prices(L, fn, "base"); ceiling, opening = mx["ceiling"], mx["rule_65"]
+    ex = U.build_exception(L, fn) if key.startswith("build") and r0["kind"] == "sell" else None
+    if ex and ex["ceiling"] and ex["ceiling"] > (ceiling or 0):      # the new-build exception pays more than the 70% rule allows
+        ceiling, opening = ex["ceiling"], round(ex["ceiling"] * X["open_pct"], -3)
+    else: ex = None
     if not ceiling: return None
     steps = {"open": opening or ceiling, "max": ceiling}
     def match(f, target):   # the price at which structure f earns what A earns at its own price
         return U.solve(lambda P: f(P) - target, lo=0, hi=3 * ceiling)
     out = dict(strategy=r0["name"], plan=r0["plan"], ceiling=ceiling, opening=steps["open"], months=r0["months"], entitlement_months=ent,
-               rule_70=mx["rule_70"], rule_65=mx["rule_65"], profit_bar=mx.get("profit_bar"), likely=L.likely, options=[])
+               rule_70=mx["rule_70"], rule_65=mx["rule_65"], profit_bar=mx.get("profit_bar"), likely=L.likely, exception=ex, options=[])
     A = {k: v for k, v in steps.items()}
     B = {k: match(b_net, net(v)) for k, v in steps.items()}
     Cp = {k: match(c_net, net(v)) for k, v in steps.items()}
@@ -139,7 +143,7 @@ def structure(pin, key=None):
     uw = json.load(open(os.path.join(HUB, "underwrite", f"{pin}.json")))
     sc = json.load(open(os.path.join(HUB, "screens", f"{pin}.json")))
     L = U.Lot(pin, uw["price"])
-    sells = [s for s in uw["strategies"] if s["cases"]["base"]["kind"] == "sell" and s["max"]["base"].get("ceiling")]
+    sells = [s for s in uw["strategies"] if s["cases"]["base"]["kind"] == "sell" and (s["max"]["base"].get("ceiling") or (s.get("exception") or {}).get("ceiling"))]
     if key is None:
         if not sells: raise SystemExit("No sale strategy meets the bars at any price: walk, or re-run the comps and underwriting")
         key = max(sells, key=lambda s: s["cases"]["base"]["net"])["key"]
@@ -172,9 +176,13 @@ def markdown(dl):
                  f"{p['years_owned']:.0f} years ago. {len(p['transfers'])} transfer{'s' if len(p['transfers']) != 1 else ''} on record.")
     L += [f"- Loan: {p['likely_loan']}."] + [f"- {s[0].upper() + s[1:]}." for s in p["signs"]]
     L += ["- Talk about what the owner wants (timing, a place to go, income, less hassle); never press on hardship. If the property is in foreclosure, stop: RCW 61.34 applies.", ""]
-    L += ["## Your ceiling", "", f"Plan: **{o['strategy']}**. {o['plan']}.", "",
+    L += [x for x in ["## Your ceiling", "", f"Plan: **{o['strategy']}**. {o['plan']}.", "",
           f"- 70% rule: {m(o['rule_70'])}; 65% rule: {m(o['rule_65'])}; profit bar ($250k or 20% on cost): {m(o['profit_bar'])}",
-          f"- **Ceiling {m(o['ceiling'])}** (the lower of the 70% rule and the profit bar). Open at {m(o['opening'])}. "
+          (f"- **New-build exception (SOP 3):** {'the 70% rule allows only ' + m(o['rule_70']) if o['rule_70'] else 'no price passes the 70% rule'}, "
+           "but this lot passes all three exception tests: a strong location, the higher "
+           f"margin and less development risk ({'; '.join(o['exception']['why'])}). The ceiling is the highest price that keeps all three. "
+           "It needs your sign-off (bucket Close) before an offer." if o.get("exception") else None),
+          f"- **Ceiling {m(o['ceiling'])}** ({'the new-build exception' if o.get('exception') else 'the lower of the 70% rule and the profit bar'}). Open at {m(o['opening'])}. "
           + (f"Market value {m(mv)}: the middle of {vals}." if vals else f"Likely market price {m(mv)}."),
           "- " + (f"The best offer ({best['code']} at {m(best['max'])}) is {int(100 * best['max'] / mv)}% of market value: an offer that far under market rarely lands. "
                   "Put it on Watch with a follow-up date rather than offering."
@@ -184,7 +192,7 @@ def markdown(dl):
                   if mv and mv > o["ceiling"] else "The ceiling is at or above market value: a clean offer can compete."), "",
           "## Offer menu", "", "Each structure is priced so you earn the same as the clean offer at the same step; the seller picks speed or price.", "",
           "| Option | Open | Up to | Terms | Seller nets at closing | Seller receives in total | When | Your net at the top | Your cash in |",
-          "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+          "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"] if x is not None]
     for x in o["options"]:
         L.append(f"| **{x['code']}** | {m(x['open'])} | **{m(x['max'])}** | {x['terms']} | {m(x['seller_at_close'])} | {m(x['seller_total'])} | {x['seller_when']} | "
                  f"{m(x['ours']['net'])} ({x['ours']['roc']}%) | {m(x['ours']['cash_in'])} |")

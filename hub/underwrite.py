@@ -12,7 +12,7 @@ Criteria come from config.CRITERIA, costs from config.COSTS, rates from FRED on 
 """
 import argparse, json, math, os, re
 
-from .config import CRITERIA as K, COSTS as C, HUB
+from .config import BUILD_EXCEPTION as X, CRITERIA as K, COSTS as C, HUB
 from .rates import rates
 
 CASES = {"base": dict(label="Base (hired builder)", hard=K["hard_cost_hired_sf"], vadj=1.0, extra=0, radd=0.0),
@@ -74,6 +74,8 @@ class Lot:
         self.split = r.get("split_lots") or 1
         self.frontages = 2 if sc.get("site", {}).get("corner") else 1
         self.trees = any(c["check"] == "Large trees" and "arborist" in c["detail"] for c in sc["checks"])
+        self.flags = [c["check"] for c in sc["checks"] if c["status"] != "ok"] + (["Zone not modelled"] if "Zone not modelled yet" in r.get("notes", []) else [])
+        self.link_ft = sc.get("site", {}).get("link_ft")
         self.p = {g["product"]: g for g in cp["products"] if "error" not in g}
         self.house = bool(self.house_sf) and "renovated" in self.p          # False on a vacant lot: no renovation, no house to keep
         self.city_c = C["city"].get(self.city, C["city"]["Seattle"])
@@ -293,6 +295,25 @@ def max_prices(L, fn, case):
     return out
 
 
+def build_exception(L, fn):
+    """the new-build exception to the 70% rule (config BUILD_EXCEPTION): the highest price that keeps a strong location, the higher
+    margin and less development risk, or None with the tests that failed"""
+    th = L.p.get("townhome"); psf = round(th["base"] / th["subject"]["sf"]) if th else 0
+    near = L.link_ft is not None and L.link_ft <= X["link_ft_max"]
+    tests = dict(location=psf >= X["townhome_sf_min"] or near, risk=not [f for f in L.flags if f in X["risk_flags"]])
+    why = [f"new townhomes ${psf}/sf" + (f", Link station {L.link_ft:,} ft" if L.link_ft is not None else ", no Link station within 2 mi"),
+           "risk flags: " + (", ".join(f.lower() for f in L.flags if f in X["risk_flags"]) or "none")]
+    r = lambda p, case="base": fn(L, p, case)
+    caps = [solve(lambda p: r(p)["net"] - X["net_min"]), solve(lambda p: r(p)["net"] - X["roc_min"] * r(p)["cost"]),
+            solve(lambda p: r(p, "stress")["net"] - X["stress_net_min"])]
+    price = min(caps) if None not in caps else None
+    tests.update(margin=caps[0] is not None and caps[1] is not None, stress=caps[2] is not None)
+    why.append(f"${X['net_min'] / 1000:,.0f}k and {round(100 * X['roc_min'])}% on cost up to {money(min(caps[:2]))}" if tests["margin"] else "the margin bar fails at any price")
+    why.append(f"stress case breaks even up to {money(caps[2])}" if tests["stress"] else "the stress case loses money at any price")
+    ok = all(tests.values()) and bool(price)
+    return dict(ceiling=price if ok else None, tests=tests, why=why, price_at_tests=price)
+
+
 def underwrite(pin, price=None):
     L = Lot(pin, price)
     out = dict(pin=pin, address=L.address, city=L.city, zone=L.zone, lot=L.lot, price=L.price, likely=L.likely, rates=L.rate_note,
@@ -306,6 +327,10 @@ def underwrite(pin, price=None):
         if base is None: continue
         s = dict(key=key, cases={c: fn(L, L.price, c) for c in CASES})
         s["max"] = {c: max_prices(L, fn, c) for c in ("base", "owner")}
+        if key.startswith("build") and base["kind"] == "sell":
+            ex = build_exception(L, fn); s["exception"] = ex
+            if ex["ceiling"] and ex["ceiling"] > max(s["max"]["base"]["ceiling"] or 0, 0.5 * (L.likely or 0)):     # under half the likely price is no offer
+                out["notes"].append(f"{base['name']}: new-build exception to the 70% rule up to {money(ex['ceiling'])} ({'; '.join(ex['why'])}); needs your sign-off")
         out["strategies"].append(s)
     # sensitivity on the best sale strategy: purchase price x finished values, and hard cost +/- $30/sf
     sells = [s for s in out["strategies"] if s["cases"]["base"]["kind"] == "sell"]

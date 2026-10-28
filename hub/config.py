@@ -43,6 +43,19 @@ GRADING = {
     "recent_sale_years": 2,           # a market sale this recent means a new owner: grade D
 }
 
+# New-build exception to the 70% rule (owner, 2026-10-27): building costs alone often pass 70% of resale, so a build plan may skip the
+# 70% rule, but only when all three hold: an optimal location, a higher profit margin, and less development risk. The price is the
+# highest that keeps all three; the deal still waits for your sign-off (bucket Close) before an offer.
+BUILD_EXCEPTION = {
+    "townhome_sf_min": 550,           # location: new townhomes nearby resell at $550/sf or more ...
+    "link_ft_max": 2_640,             # ... or a Link station is within half a mile
+    "net_min": 250_000,               # margin: both, not either: $250k net AND 25% on cost (the usual bar is $250k OR 20%)
+    "roc_min": 0.25,
+    "stress_net_min": 0,              # risk: no loss in the stress case (values -10%, hard cost +$30/sf, permits +6 months, rates +1)
+    "risk_flags": ["Steep slope or landslide", "Wetland or stream", "Flood zone", "Sewer available", "Zone not modelled"],
+    "open_pct": 0.90,                 # open at 90% of the exception price (there is no 65% rule price to open at)
+}
+
 # SOP 3 cost library: starting values from the Oct 2026 studies (15308 5th Ave NE, 11701 23rd Ave NE, nine lots).
 # Replace with builder bids each quarter (SOP 6); change the SOP 3 table in the doc at the same time.
 COSTS = {
