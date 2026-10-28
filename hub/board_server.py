@@ -4,9 +4,10 @@
   python -m hub.board_server --port 8800
 It listens on this computer only (127.0.0.1) and reads data/hub; nothing is uploaded. Each deal opens its record and the hub's documents
 for it (screen card, comps, underwriting, offer memo, loan memo, offer package, letter of intent). Unlike the claude.ai board it shows your
-notes, since it never leaves this computer. Change deals with the hub.pipeline commands, then reload the page.
+notes, since it never leaves this computer. Grade, bucket and tag a deal right in the list (saved to its record at once, the same as
+`python -m hub.pipeline mark`); every other change goes through the hub.pipeline commands, then reload the page.
 """
-import argparse, html, json, os, sys
+import argparse, html, json, os, re, sys, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import unquote, urlparse
 
@@ -14,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) 
 from hub import pipeline as P
 from hub.config import HUB
 
+LOCK = threading.Lock()                            # one writer at a time: a page load rewrites every record, a save rewrites one
 ROOT = os.path.realpath(os.path.dirname(HUB))      # data/: document paths are relative to it ("hub/screens/<pin>.md")
 
 CSS = """
@@ -81,6 +83,19 @@ ul.due time{color:var(--muted);font-variant-numeric:tabular-nums}
 .md blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--warn);color:var(--fg);background:var(--accent-soft)}
 .docs{display:flex;flex-wrap:wrap;gap:8px}
 .docs a{font-size:13px;border:1px solid var(--line);border-radius:999px;padding:3px 10px;text-decoration:none;background:var(--panel)}
+select.mini{font:inherit;font-size:12px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:2px 4px;max-width:100%}
+select.mini.mine{border-color:var(--accent);font-weight:600}
+td.grade{min-width:11rem}
+.why{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;margin-top:3px}
+.g{display:inline-block;min-width:1.5em;text-align:center;font-weight:600;border-radius:4px;padding:0 4px;margin-right:6px}
+.g-A{background:var(--ok);color:var(--panel)}.g-B{background:var(--accent);color:var(--panel)}.g-C{background:var(--warn);color:var(--panel)}.g-D{background:var(--bad);color:var(--panel)}
+.tags{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-bottom:4px}
+.chip{display:inline-flex;align-items:center;gap:2px;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:0 2px 0 8px;background:var(--accent-soft)}
+.chip button{all:unset;cursor:pointer;padding:0 5px;border-radius:999px;color:var(--muted)}
+.chip button:hover{color:var(--bad)}
+.chip button:focus-visible{outline:2px solid var(--accent)}
+.status{margin:0;font-size:13px;color:var(--muted);min-height:1.5em}
+.status.err{color:var(--bad)}
 @media (max-width:720px){.hide{display:none}}
 @media (prefers-reduced-motion:no-preference){.bar{transition:width .3s ease-out}}
 """
@@ -98,13 +113,18 @@ def embed(obj):     # JSON that is safe inside a <script> element
     return json.dumps(obj, default=str).replace("</", "<\\/")
 
 
-def board_page():
+def board_data():
     board, rows, due = P.build()
     extra = {d["pin"]: d for d in board["deals"]}
     for r in rows:      # this page stays on this computer, so it also shows your notes and the command for the next step
         d = extra[r["pin"]]
-        r.update(note=d.get("note") or "", reason=d.get("reason") or "", cmd=d.get("cmd") or "")
-    data = dict(made=board["made"], rows=rows, due=due, stages=P.STAGES + P.SIDE)
+        r.update(note=d.get("note") or "", reason=d.get("reason") or "", cmd=d.get("cmd") or "", rubric=d.get("rubric") or "", tag_list=d["tags"])
+    return dict(made=board["made"], rows=rows, due=due, stages=P.STAGES + P.SIDE,
+                buckets=[[label, desc] for label, desc in P.BUCKETS.values()], tags=list(P.TAGS.values()))
+
+
+def board_page():
+    data = board_data()
     body = """
 <header style="display:grid;gap:8px">
   <h1>Deal pipeline</h1>
@@ -127,37 +147,47 @@ def board_page():
 </div>
 <section class="card" id="deals">
   <h2>Every deal</h2>
-  <p class="note">Ceiling is the most you can pay: the lower of the 70% rule and the profit bar. Net is your profit at that price. Flags are the
-  screen's warnings. Open a lot for its record and documents; sort by a column heading.</p>
+  <p class="note">Ceiling is the most you can pay in cash (offer A): the lower of the 70% rule and the profit bar. Market value is the middle
+  of the screen's estimate, the comps and the Zestimate. Grade: <b>A</b> the cash offer reaches 85% of market value, <b>B</b> offer B or C does,
+  <b>C</b> the best offer reaches 70%, <b>D</b> below that or a hard stop; one letter off when the values disagree. Auto is the rubric's grade;
+  pick a letter to set your own. Buckets are your sorting: <b>Close</b> work it to a signed deal, <b>Review</b> needs your look, <b>On hold</b>
+  parked. Changes save to the deal record at once.</p>
   <div class="tools">
-    <input id="q" type="search" placeholder="Search address, plan, next step or note" aria-label="Search deals">
+    <input id="q" type="search" placeholder="Search address, plan, next step, tag or note" aria-label="Search deals">
     <select id="stage" aria-label="Stage"></select>
+    <select id="bucket" aria-label="Bucket"></select>
+    <select id="grade" aria-label="Grade"></select>
+    <select id="tag" aria-label="Tag"></select>
   </div>
+  <p class="status" id="status" role="status" aria-live="polite"></p>
   <div class="scroll">
     <table>
       <thead><tr>
         <th><button type="button" data-sort="address">Lot</button></th>
         <th aria-sort="ascending"><button type="button" data-sort="stage_order">Stage</button></th>
+        <th><button type="button" data-sort="grade">Grade</button></th>
+        <th><button type="button" data-sort="bucket">Bucket</button></th>
         <th class="hide"><button type="button" data-sort="call">Screen call</button></th>
-        <th class="hide"><button type="button" data-sort="grade">Grade</button></th>
         <th class="hide">Plan</th>
         <th class="num"><button type="button" data-sort="ceiling">Ceiling</button></th>
-        <th class="num hide"><button type="button" data-sort="net">Net</button></th>
+        <th class="num hide"><button type="button" data-sort="market">Market value</button></th>
         <th>Next step</th>
         <th class="num"><button type="button" data-sort="next_due">Due</button></th>
-        <th class="hide">Flags and note</th>
+        <th class="hide">Tags, flags and note</th>
       </tr></thead>
       <tbody id="rows"></tbody>
     </table>
   </div>
-  <p class="empty" id="none" hidden>No deals match the search or stage.</p>
+  <p class="empty" id="none" hidden>No deals match the search and filters.</p>
 </section>
-<p class="note">Change a deal with <code>python -m hub.pipeline</code> (decide, stage, task, done, doc, import), then press Rebuild.
-Listening on this computer only; nothing on this page is uploaded.</p>
+<p class="note">Grade, bucket and tags save from this list. Change anything else with <code>python -m hub.pipeline</code> (decide, stage, task, done,
+doc, import), then press Rebuild. Listening on this computer only; nothing on this page is uploaded.</p>
 """
     script = f"""<script>
 const D = {embed(data)};
-const S = {{stage: '', q: '', sort: 'stage_order', dir: 1}};
+const S = {{stage: '', bucket: '', grade: '', tag: '', q: '', sort: 'stage_order', dir: 1}};
+try {{ Object.assign(S, JSON.parse(localStorage.getItem('deal-board-view') || '{{}}')); }} catch (e) {{}}     // this browser's last filters
+const keep = () => {{ try {{ localStorage.setItem('deal-board-view', JSON.stringify(S)); }} catch (e) {{}} }};
 const money = (v) => v ? '$' + Math.round(v).toLocaleString('en-US') : '';
 const day = (s) => s ? new Date(String(s).slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-US', {{month: 'short', day: 'numeric', timeZone: 'UTC'}}) : '';
 const rank = (r) => r.stage_order <= 7 ? 7 - r.stage_order : r.stage_order;
@@ -183,10 +213,66 @@ function funnel() {{
   box.replaceChildren(...kids);
 }}
 
-function stagePick() {{
-  const sel = document.getElementById('stage');
-  sel.replaceChildren(new Option('All stages (' + D.rows.length + ')', ''), ...counts.filter((c) => c.n).map((c) => new Option(c.stage + ' (' + c.n + ')', c.stage)));
-  sel.value = S.stage;
+function pick(id, all, opts, none) {{     // a filter: every option with its count; '-' is "no value"
+  const sel = document.getElementById(id); const n = (f) => D.rows.filter(f).length;
+  const list = [new Option(all + ' (' + D.rows.length + ')', '')];
+  opts.forEach(([label, value, f]) => {{ const c = n(f); if (c || S[id] === value) list.push(new Option(label + ' (' + c + ')', value)); }});
+  if (none) list.push(new Option(none[0] + ' (' + n(none[1]) + ')', '-'));
+  sel.replaceChildren(...list); sel.value = S[id];
+}}
+
+function pickers() {{
+  pick('stage', 'All stages', D.stages.map((s) => [s, s, (r) => r.stage === s]));
+  pick('bucket', 'All buckets', D.buckets.map(([b]) => [b, b, (r) => r.bucket === b]), ['No bucket', (r) => !r.bucket]);
+  pick('grade', 'All grades', ['A', 'B', 'C', 'D'].map((g) => ['Grade ' + g, g, (r) => r.grade === g]), ['Not graded', (r) => !r.grade]);
+  pick('tag', 'All tags', D.tags.map((t) => [t, t, (r) => r.tag_list.includes(t)]), ['No tags', (r) => !r.tag_list.length]);
+}}
+
+const match = (want, have) => !want || (want === '-' ? !have : have === want);
+const shown = (r) => match(S.stage, r.stage) && match(S.bucket, r.bucket) && match(S.grade, r.grade)
+  && (!S.tag || (S.tag === '-' ? !r.tag_list.length : r.tag_list.includes(S.tag)));
+
+function say(text, bad) {{ const s = document.getElementById('status'); s.textContent = text; s.classList.toggle('err', !!bad); }}
+
+async function save(r, change) {{     // grade, bucket or tags: written to the deal record by the server, which sends the row back
+  say('Saving ' + r.address + '…');
+  try {{
+    const res = await fetch('/api/mark', {{method: 'POST', headers: {{'Content-Type': 'application/json'}}, body: JSON.stringify(Object.assign({{pin: r.pin}}, change))}});
+    const j = await res.json(); if (!res.ok) throw new Error(j.error || res.statusText);
+    Object.assign(r, j.row); say('Saved ' + r.address + '.');
+  }} catch (e) {{ say('Not saved: ' + e.message, true); }}
+  draw();
+}}
+
+function gradeCell(r) {{
+  const box = document.createDocumentFragment(); const s = el('select', 'mini' + (r.grade_by === 'you' ? ' mine' : ''));
+  s.setAttribute('aria-label', 'Grade for ' + r.address);
+  s.append(new Option('Auto' + (r.rubric ? ': ' + r.rubric : ''), 'auto'), ...['A', 'B', 'C', 'D'].map((g) => new Option(g + (r.grade_by === 'you' && r.rubric && r.rubric !== g ? ' (rubric ' + r.rubric + ')' : ''), g)));
+  s.value = r.grade_by === 'you' ? r.grade : 'auto';
+  s.addEventListener('change', () => save(r, {{grade: s.value}}));
+  if (r.grade) box.append(el('span', 'g g-' + r.grade, r.grade));
+  box.append(s);
+  if (r.grade_why) {{ const w = el('span', 'sub why', r.grade_why); w.title = r.grade_why; box.append(w); }}
+  return box;
+}}
+
+function bucketCell(r) {{
+  const s = el('select', 'mini' + (r.bucket ? ' mine' : '')); s.setAttribute('aria-label', 'Bucket for ' + r.address);
+  s.append(new Option('—', ''), ...D.buckets.map(([b, why]) => {{ const o = new Option(b, b); o.title = why; return o; }}));
+  s.value = r.bucket || ''; s.addEventListener('change', () => save(r, {{bucket: s.value || 'none'}}));
+  return s;
+}}
+
+function tagCell(r) {{
+  const box = el('div', 'tags');
+  r.tag_list.forEach((t) => {{
+    const chip = el('span', 'chip', t); const x = el('button', '', '×'); x.type = 'button'; x.setAttribute('aria-label', 'Remove tag ' + t);
+    x.addEventListener('click', () => save(r, {{drop: [t]}})); chip.append(x); box.append(chip);
+  }});
+  const add = el('select', 'mini'); add.setAttribute('aria-label', 'Add a tag to ' + r.address);
+  add.append(new Option('+ tag', ''), ...D.tags.filter((t) => !r.tag_list.includes(t)).map((t) => new Option(t, t)));
+  add.addEventListener('change', () => {{ if (add.value) save(r, {{add: [add.value]}}); }});
+  box.append(add); return box;
 }}
 
 function dueList() {{
@@ -200,8 +286,8 @@ function dueList() {{
 
 function rows() {{
   const q = S.q.trim().toLowerCase(); const val = (r) => S.sort === 'stage_order' ? rank(r) : r[S.sort];
-  const list = D.rows.filter((r) => (!S.stage || r.stage === S.stage)
-      && (!q || [r.address, r.city, r.pin, r.plan, r.call, r.next_step, r.flags, r.note, r.tags].join(' ').toLowerCase().includes(q)))
+  const list = D.rows.filter((r) => shown(r)
+      && (!q || [r.address, r.city, r.pin, r.plan, r.call, r.next_step, r.flags, r.note, r.tags, r.bucket].join(' ').toLowerCase().includes(q)))
     .sort((a, b) => {{ const x = val(a), y = val(b); if (x == null || x === '') return 1; if (y == null || y === '') return -1;
       return S.dir * (typeof x === 'number' ? x - y : String(x).localeCompare(String(y))); }});
   document.getElementById('none').hidden = list.length > 0;
@@ -211,24 +297,30 @@ function rows() {{
     const ax = el('a', '', 'Assessor'); ax.href = 'https://blue.kingcounty.com/Assessor/eRealProperty/Detail.aspx?ParcelNbr=' + encodeURIComponent(r.pin); ax.target = '_blank'; ax.rel = 'noopener';
     const sub = el('span', 'sub', r.pin + ' · '); sub.append(ax); lot.append(a, sub);
     td().append(el('span', 'pill ' + pill(r.stage), r.stage));
-    td('hide', r.call); td('hide', r.grade); td('hide', r.plan);
-    td('num', money(r.ceiling)); td('num hide', money(r.net));
+    td('grade').append(gradeCell(r)); td().append(bucketCell(r));
+    td('hide', r.call); td('hide', r.plan);
+    td('num', money(r.ceiling)); td('num hide', money(r.market));
     const st = td('step', r.next_step); if (r.cmd) st.append(el('br'), el('code', '', r.cmd));
     td('num', day(r.next_due));
-    const f = td('hide'); if (r.flags) f.append(el('span', 'flag', r.flags)); if (r.note) f.append(el('span', 'sub', r.note)); if (r.reason) f.append(el('span', 'sub', 'Reason: ' + r.reason));
+    const f = td('hide'); f.append(tagCell(r));
+    if (r.flags) f.append(el('span', 'flag', r.flags)); if (r.note) f.append(el('span', 'sub', r.note)); if (r.reason) f.append(el('span', 'sub', 'Reason: ' + r.reason));
     return tr;
   }}));
 }}
 
-function draw() {{ funnel(); stagePick(); rows(); }}
-document.getElementById('q').addEventListener('input', (e) => {{ S.q = e.target.value; rows(); }});
-document.getElementById('stage').addEventListener('change', (e) => {{ S.stage = e.target.value; draw(); }});
-document.querySelectorAll('th [data-sort]').forEach((b) => b.addEventListener('click', () => {{
-  const k = b.dataset.sort; S.dir = S.sort === k ? -S.dir : 1; S.sort = k;
+function sortMark() {{
   document.querySelectorAll('th[aria-sort]').forEach((th) => th.removeAttribute('aria-sort'));
-  b.closest('th').setAttribute('aria-sort', S.dir > 0 ? 'ascending' : 'descending'); rows();
+  const b = document.querySelector('th [data-sort="' + S.sort + '"]'); if (b) b.closest('th').setAttribute('aria-sort', S.dir > 0 ? 'ascending' : 'descending');
+}}
+
+function draw() {{ funnel(); pickers(); rows(); keep(); }}
+document.getElementById('q').value = S.q;
+document.getElementById('q').addEventListener('input', (e) => {{ S.q = e.target.value; rows(); keep(); }});
+['stage', 'bucket', 'grade', 'tag'].forEach((id) => document.getElementById(id).addEventListener('change', (e) => {{ S[id] = e.target.value; draw(); }}));
+document.querySelectorAll('th [data-sort]').forEach((b) => b.addEventListener('click', () => {{
+  const k = b.dataset.sort; S.dir = S.sort === k ? -S.dir : 1; S.sort = k; sortMark(); rows(); keep();
 }}));
-dueList(); draw();
+sortMark(); dueList(); draw();
 </script>"""
     return page("Deal Pipeline", body, script)
 
@@ -262,13 +354,40 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         p = unquote(urlparse(self.path).path)
         try:
-            if p in ("/", "/index.html"): self.reply(board_page())
+            if p in ("/", "/index.html"):
+                with LOCK: self.reply(board_page())
             elif p.startswith("/deal/"): self.reply(deal_page(p[6:].strip("/")))
             elif p.startswith("/doc/"): self.reply(doc_page(p[5:]))
-            elif p == "/board.json": self.reply(json.dumps(P.build()[0], default=str), "application/json")
+            elif p == "/board.json":
+                with LOCK: self.reply(json.dumps(P.build()[0], default=str), "application/json")
             else: raise FileNotFoundError(p)
         except (FileNotFoundError, SystemExit) as e:
             self.reply(page("Not found · Deal Pipeline", f'<p class="meta"><a href="/">All deals</a></p><p>Nothing here: {html.escape(str(e))}</p>'), code=404)
+
+    def do_POST(self):
+        """POST /api/mark {pin, grade?, bucket?, add?, drop?}: the same change as `hub.pipeline mark`, then the deal's new row"""
+        fail = lambda code, msg: self.reply(json.dumps({"error": msg}), "application/json", code)
+        host, port = self.headers.get("Host", ""), self.server.server_address[1]
+        # this page's own requests only: the right host (no DNS rebinding), its own origin, and JSON (a cross-site form cannot send it)
+        if (urlparse(self.path).path != "/api/mark" or host not in (f"127.0.0.1:{port}", f"localhost:{port}")
+                or self.headers.get("Origin") != f"http://{host}" or self.headers.get("Content-Type", "").split(";")[0].strip() != "application/json"):
+            return fail(403, "refused")
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            if not 0 < n <= 4096: return fail(413, "too large")
+            b = json.loads(self.rfile.read(n))
+            pin, add, drop = str(b.get("pin", "")), b.get("add") or [], b.get("drop") or []
+            if not re.fullmatch(r"\d{10}", pin): return fail(400, "bad PIN")
+            if not all(isinstance(t, str) and t in P.TAGS.values() for t in add) or not all(isinstance(t, str) and len(t) < 80 for t in drop):
+                return fail(400, "unknown tag")
+            grade, bucket = b.get("grade"), b.get("bucket")
+            if not all(v is None or isinstance(v, str) for v in (grade, bucket)): return fail(400, "bad value")
+            with LOCK:
+                P.mark(P.get(pin), grade, bucket, add, drop)
+                row = next(r for r in board_data()["rows"] if r["pin"] == pin)
+            self.reply(json.dumps({"row": row}, default=str), "application/json")
+        except SystemExit as e: fail(400, str(e))
+        except (ValueError, KeyError) as e: fail(400, f"bad request: {e}")
 
     def reply(self, body, ctype="text/html; charset=utf-8", code=200):
         b = body.encode("utf-8"); self.send_response(code)

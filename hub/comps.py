@@ -226,6 +226,20 @@ def zillow(pin, kind):
     return d
 
 
+def market_value(pin):
+    """what the owner could sell for today: the median of the screen's estimate (assessed value x ZIP sale ratio), the comps' as-is value and
+    the Zestimate, whichever exist. No one source is trusted alone: the assessor lags and misses condition, the as-is grid misses slope and
+    traffic, the Zestimate misses what the land allows. A vacant lot has no as-is grid, so its comps value is the land comps'."""
+    def load(sub, sfx=""):
+        f = os.path.join(HUB, sub, f"{pin}{sfx}.json")
+        return json.load(open(f, encoding="utf-8")) if os.path.exists(f) else {}
+    sc, cp, z = load("screens"), load("comps"), load("zillow", "_subject")
+    grid = {g["product"]: g for g in cp.get("products", []) if g.get("base")}
+    asis = grid.get("asis") or ({} if (sc.get("facts") or {}).get("house_sf") else grid.get("land", {}))
+    v = {k: x for k, x in (("screen", (sc.get("quick") or {}).get("likely_price")), ("comps", asis.get("base")), ("Zillow", z.get("zestimate"))) if x}
+    return (round(float(np.median(list(v.values()))), -3) if v else None), v
+
+
 def norm_addr(a):
     a = re.sub(r"\b(UNIT|APT|SUITE|HOUSE)\b|#", " ", str(a).upper())
     return " ".join(a.replace(".", "").split()[:4])

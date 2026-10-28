@@ -45,9 +45,14 @@ New homes are valued at the local standard (the grade, rooms and garage of new h
 
 - `data/hub/zillow/<pin>_listings.json`: for-sale houses and townhomes within 1 mile; `{"pulled", "source", "cols": [addr, type, price, beds, baths, sf, lot_sf, lat, lng, zpid], "rows": [...]}`
 - `data/hub/zillow/<pin>_rentals.json`: for-rent houses and townhomes within 1 mile; `{"pulled", "source", "rows": [{addr, type, rent, beds, baths, sf, lat, lng, url}]}`
-- `data/hub/zillow/<pin>_subject.json`: `{"pulled", "source", "rent_zestimate"}`
+- `data/hub/zillow/<pin>_subject.json`: `{"pulled", "source", "rent_zestimate", "zestimate", "zestimate_low", "zestimate_high"}` (Zillow gives
+  no Zestimate for vacant land)
 
 The pulls are dated; redo them when a study is more than a month old (SOP 6).
+
+**Market value** (`market_value` in `comps.py`) is the median of the screen's estimate (assessed value × ZIP sale ratio), the comps' as-is value
+(the land comps on a vacant lot) and the Zestimate, whichever exist. No one source is trusted alone: the assessor lags, the as-is grid misses
+slope and traffic, the Zestimate misses what the land allows. The offer memo, the pipeline's next step and the grades all use it.
 
 ## Screening the whole target list
 
@@ -68,7 +73,8 @@ python -m hub.underwrite 2826049121 --price 900000
 
 Needs the lot's screen and comps. Costs eight strategies with one cost library (`COSTS` in `config.py`):
 renovate and sell; renovate and rent (BRRRR); house hack with a backyard cottage; split and sell; split, sell the lots and keep the house;
-build to sell keeping the house; build to sell on a cleared lot; build to rent. Each runs base (hired builder), owner-builder and stress
+build to sell keeping the house; build to sell on a cleared lot; build to rent. A vacant lot gets only the plans that need no house: split
+and sell all the lots, and build to sell (no demolition, no interim rent). Each runs base (hired builder), owner-builder and stress
 (values -10%, hard cost +$30/sf, permits +6 months, rates +1 point). Writes `data/hub/underwrite/<pin>.json` and `.md` with:
 
 - net profit, profit on cost, your cash in and months for sales; cash flow, debt-service cover, cash left in and the keeper test for rentals;
@@ -149,6 +155,7 @@ strategy tags, follow-up date, the offer signed, history, tasks and documents.
 ```
 python -m hub.pipeline add 2826049121 --source "target list" --why "corner NR lot"   # SOP 1: log a lead (screens it if needed)
 python -m hub.pipeline decide 2826049121 watch --follow 2026-12-01 --reason "needs 15-25% off"   # pursue, watch or reject
+python -m hub.pipeline mark 2826049121 --grade B --bucket review --tag split --untag flip   # your grade, bucket and tags (--grade auto)
 python -m hub.pipeline stage 2826049121 negotiating --note "owner likes C"
 python -m hub.pipeline stage 2826049121 "under contract" --offer C --accept 2026-11-03    # adds every deadline and due-diligence item as a task
 python -m hub.pipeline stage 2826049121 closing                                            # adds the closing checklist
@@ -165,15 +172,23 @@ python -m hub.pipeline board
 - **Stages:** lead, screened, study, offer, negotiating, under contract, closing, owned; and watch, not interested, lost. A record moves
   forward on its own as the screen, comps, underwriting and offer memo appear; negotiating and later are your calls.
 - **Next step:** every record says what to do next and the command for it: the next SOP step, a refresh when a study is over a month
-  old (SOP 6), "watch it" when the ceiling is under 85% of the likely price, or the earliest open task once under contract. If feasibility
-  ends within 3 days with due-diligence items open, it warns you not to waive (SOP 5).
+  old (SOP 6), "watch it" when the best offer is under 85% of market value, "reject or watch" when no plan clears the profit bars or the
+  lot sold in the last two years, or the earliest open task once under contract. If feasibility ends within 3 days with due-diligence
+  items open, it warns you not to waive (SOP 5).
+- **Grades:** every studied deal gets the rubric's grade (`GRADING` in `config.py`). **A** offer A (cash) reaches 85% of market value;
+  **B** offer B or C does; **C** the best offer reaches 70%; **D** below that, no plan clears the bars, a sale in the last two years, or a
+  hard stop from the screen. One letter off when the market values disagree by more than 35% of their median. The reason is written on
+  the record. Your own grade (`mark --grade`, the board, `decide --grade` or the map) always wins; `--grade auto` hands it back.
+- **Buckets** are your own sorting, separate from the stage: **Close** (work it to a signed deal), **Review** (needs your look before the next
+  step), **On hold** (parked until you move it). **Tags** are the map's strategy tags (BRRRR, split, seller financing ...).
 - **Map lists:** the map's saved deals bring their grade, tags and note; its Not-interested list marks lots not interested, unless the deal
   is already further along. A pull of the map's private store (JSON, `{"p": {pin: entry}}`) imports the same way; Claude can pull it for you
   and saves it under `data/hub/pipeline/imports/`.
 - **Local board:** `python -m hub.board_server`, then open http://127.0.0.1:8770. It rebuilds from the deal records every time you load or
-  press Rebuild, so it is always current; each lot opens its record and the hub's documents (screen card through letter of intent). It
-  listens on this computer only, uploads nothing, and shows your notes. Stop it with Ctrl+C. In the Claude desktop app it is the
-  `deal-board` preview.
+  press Rebuild, so it is always current; each lot opens its record and the hub's documents (screen card through letter of intent). In
+  the deal list you set each deal's grade, bucket and tags, saved to its record at once, and filter by stage, bucket, grade and tag (the
+  page remembers your filters in this browser). It listens on this computer only, accepts changes only from its own page, uploads
+  nothing, and shows your notes. Stop it with Ctrl+C. In the Claude desktop app it is the `deal-board` preview.
 - **claude.ai board:** `board` refreshes every record and writes `board.md` and `board.json`, plus `board_deals.json` and `board_due.csv` for the
   Deal Pipeline page on claude.ai (https://claude.ai/artifact/SezhBboiZcPLiCDg33xU1F). After a run, ask Claude to refresh the board: it
   uploads the two files and updates the page's sources. The page shows stages, the screen call, plan, ceiling, net, next step, due dates

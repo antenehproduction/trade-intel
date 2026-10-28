@@ -14,8 +14,9 @@ Public records only: no owner or taxpayer names or mailing addresses are read. N
 import argparse, json, os, time
 import pandas as pd
 
-from .config import COSTS as C, CRITERIA as K, DATA, HUB, OFFER as O
+from .config import COSTS as C, CRITERIA as K, DATA, GRADING as G, HUB, OFFER as O
 from . import underwrite as U
+from .comps import market_value
 
 INSTRUMENT = {"2": "warranty deed", "3": "statutory warranty deed", "4": "special warranty deed", "15": "quit claim deed", "19": "executor's deed",
               "18": "trustee's deed", "24": "personal representative's deed", "10": "real estate contract", "22": "bargain and sale deed", "27": "deed"}
@@ -142,9 +143,10 @@ def structure(pin, key=None):
     if key is None:
         if not sells: raise SystemExit("No sale strategy meets the bars at any price: walk, or re-run the comps and underwriting")
         key = max(sells, key=lambda s: s["cases"]["base"]["net"])["key"]
-    hist = history(pin)
+    hist = history(pin); offer = menu(L, key)
+    if offer: offer["market"], offer["values"] = market_value(pin)
     deal = dict(pin=pin, address=uw["address"], city=uw["city"], zone=uw["zone"], stage="offer drafted", updated=time.strftime("%Y-%m-%d"),
-                screen_call=sc["call"], profile=profile(pin, sc, hist), offer=menu(L, key), stacks=STACKS,
+                screen_call=sc["call"], profile=profile(pin, sc, hist), offer=offer, stacks=STACKS,
                 contingencies=["Feasibility (survey, plat pre-application, arborist, geotech, sewer and utility availability)",
                                "Title: commitment reviewed, liens and deeds of trust identified for payoff", "Inspection (house, side sewer scope, oil tank sweep)",
                                "Financing (A and B)", "Plat or permit approval (structure C, and B when the note depends on lot sales)"],
@@ -160,6 +162,8 @@ def structure(pin, key=None):
 
 def markdown(dl):
     m = U.money; p, o = dl["profile"], dl["offer"]
+    mv = o.get("market") or o["likely"]; best = max(o["options"], key=lambda x: x["max"])
+    vals = ", ".join(f"{k} {m(v)}" for k, v in (o.get("values") or {}).items())
     L = [f"# Offer memo · {dl['address']}, {dl['city']}", "", f"PIN {dl['pin']} · zone {dl['zone']} · stage: {dl['stage']} ({dl['updated']}) · screen call: {dl['screen_call']}", "",
          "## The seller (public records only)", ""]
     if p["last_transfer"]:
@@ -170,11 +174,14 @@ def markdown(dl):
     L += ["- Talk about what the owner wants (timing, a place to go, income, less hassle); never press on hardship. If the property is in foreclosure, stop: RCW 61.34 applies.", ""]
     L += ["## Your ceiling", "", f"Plan: **{o['strategy']}**. {o['plan']}.", "",
           f"- 70% rule: {m(o['rule_70'])}; 65% rule: {m(o['rule_65'])}; profit bar ($250k or 20% on cost): {m(o['profit_bar'])}",
-          f"- **Ceiling {m(o['ceiling'])}** (the lower of the 70% rule and the profit bar). Open at {m(o['opening'])}. Likely market price {m(o['likely'])}.",
-          "- " + (f"The ceiling is {round(100 * o['ceiling'] / o['likely'])}% of the likely price: an offer that far under market rarely lands. Put it on Watch with a follow-up date rather than offering."
-                  if o["likely"] and o["ceiling"] < 0.85 * o["likely"] else
-                  "The likely price is above the ceiling: a clean offer will be below what the owner could get on the market, so lead with B or C."
-                  if o["likely"] and o["likely"] > o["ceiling"] else "The ceiling is at or above the likely price: a clean offer can compete."), "",
+          f"- **Ceiling {m(o['ceiling'])}** (the lower of the 70% rule and the profit bar). Open at {m(o['opening'])}. "
+          + (f"Market value {m(mv)}: the middle of {vals}." if vals else f"Likely market price {m(mv)}."),
+          "- " + (f"The best offer ({best['code']} at {m(best['max'])}) is {int(100 * best['max'] / mv)}% of market value: an offer that far under market rarely lands. "
+                  "Put it on Watch with a follow-up date rather than offering."
+                  if mv and best["max"] < G["offer_lands"] * mv else
+                  f"The clean offer is {int(100 * o['ceiling'] / mv)}% of market value, below what the owner could get on the market, so lead with "
+                  f"{best['code']} ({int(100 * best['max'] / mv)}%)."
+                  if mv and mv > o["ceiling"] else "The ceiling is at or above market value: a clean offer can compete."), "",
           "## Offer menu", "", "Each structure is priced so you earn the same as the clean offer at the same step; the seller picks speed or price.", "",
           "| Option | Open | Up to | Terms | Seller nets at closing | Seller receives in total | When | Your net at the top | Your cash in |",
           "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]

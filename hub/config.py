@@ -32,6 +32,17 @@ CRITERIA = {
     "hard_cost_owner_sf": 230,
 }
 
+# Deal grades (SOP 6, the pipeline board): how close the offer menu gets to market value, where market value is the median of the
+# screen's estimate, the comps' as-is value and the Zestimate. A: the clean offer (A) lands; B: a structured offer (B or C) lands;
+# C: the best offer reaches the floor, so only a motivated seller takes it; D: below the floor, or a hard stop. One letter off when
+# the values disagree by more than the spread. Your own grade always wins over this one.
+GRADING = {
+    "offer_lands": 0.85,              # an offer at 85% of market value or more can land (was the pipeline's watch line)
+    "offer_floor": 0.70,
+    "values_spread_max": 0.35,        # (highest - lowest) / median of the market values
+    "recent_sale_years": 2,           # a market sale this recent means a new owner: grade D
+}
+
 # SOP 3 cost library: starting values from the Oct 2026 studies (15308 5th Ave NE, 11701 23rd Ave NE, nine lots).
 # Replace with builder bids each quarter (SOP 6); change the SOP 3 table in the doc at the same time.
 COSTS = {

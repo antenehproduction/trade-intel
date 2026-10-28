@@ -3,6 +3,7 @@
   python -m hub.pipeline add 2826049121 --source "target list" --why "corner NR lot, owner 28 years"   (screens it if there is no screen)
   python -m hub.pipeline add "2201 NE 120th St" --source "drive for dollars"
   python -m hub.pipeline decide 2826049121 watch --follow 2026-12-01 --reason "needs 15-25% off"     (SOP 1: pursue, watch or reject)
+  python -m hub.pipeline mark 2826049121 --grade B --bucket review --tag split --untag flip              (your grade, bucket and tags; --grade auto)
   python -m hub.pipeline stage 2826049121 negotiating --note "owner likes C"
   python -m hub.pipeline stage 2826049121 "under contract" --offer C --accept 2026-11-03            (adds the calendar and due-diligence tasks)
   python -m hub.pipeline task 2826049121 "Book the SDCI coaching session" --due 2026-11-05
@@ -14,12 +15,13 @@
   python -m hub.board_server                                            (the board in your own browser at http://127.0.0.1:8770)
   python -m hub.pipeline show 2826049121
 Records live in data/hub/pipeline/<pin>.json; the board page on claude.ai is filled from board.json. The stage moves forward on its own as the
-screen, comps, underwriting and offer memo appear; negotiating, under contract, closing and owned are your calls. Nothing here holds owner or
+screen, comps, underwriting and offer memo appear; negotiating, under contract, closing and owned are your calls. Studied deals get the rubric's
+grade (config GRADING) until you grade them yourself; buckets (Close, Review, On hold) are yours alone. Nothing here holds owner or
 taxpayer names, and your free-text notes stay in the kit (the board page shows numbers, stages, tasks and next steps).
 """
 import argparse, csv, datetime as dt, glob, json, os, re
 
-from .config import HUB
+from .config import GRADING as G, HUB
 
 PIPE = os.path.join(HUB, "pipeline")
 STAGES = ["lead", "screened", "study", "offer", "negotiating", "under contract", "closing", "owned"]
@@ -36,6 +38,8 @@ TAGS = {"brrrr": "BRRRR", "flip": "Fix & flip", "hold": "Buy & hold", "hack": "H
         "subto": "Subject-to", "nomoney": "No money down", "lease": "Lease option", "wholesale": "Wholesale"}       # the map's strategy tags
 WHY = {"": "No reason", "price": "Price / numbers", "location": "Location", "site": "Lot, slope or access", "zoning": "Zoning",
        "condition": "Condition", "owner": "Owner won't sell", "other": "Other"}                                     # the map's reject reasons
+BUCKETS = {"close": ("Close", "work it to a signed deal"), "review": ("Review", "needs your look before the next step"),
+           "hold": ("On hold", "parked until you move it")}                  # your own sorting, separate from the stage
 today = dt.date.today
 
 
@@ -57,7 +61,7 @@ def save(r):
 
 def new(pin, **kw):
     r = dict(pin=pin, address="", city="", source="", why="", logged=str(today()), stage="lead", stage_since=str(today()), call=None,
-             grade=None, tags=[], note="", follow_up=None, reason=None, offer=None, history=[], tasks=[], docs=[])
+             grade=None, grade_by=None, bucket=None, tags=[], note="", follow_up=None, reason=None, offer=None, history=[], tasks=[], docs=[])
     r.update({k: v for k, v in kw.items() if v is not None}); log(r, "logged", r["source"])
     return r
 
@@ -111,8 +115,20 @@ def refresh(r):
     nums = dict(likely=q.get("likely_price"), max_offer_70=q.get("max_offer_70"), plan=o.get("strategy") or q.get("best_plan"),
                 ceiling=o.get("ceiling"), opening=o.get("opening"))
     if o.get("options"):
-        a = next(x for x in o["options"] if x["code"] == "A")
-        nums.update(net=a["ours"]["net"], roc=a["ours"]["roc"], cash_in=a["ours"]["cash_in"], menu={x["code"]: x["max"] for x in o["options"]})
+        a = next(x for x in o["options"] if x["code"] == "A"); b = max(o["options"], key=lambda x: x["max"])
+        nums.update(net=a["ours"]["net"], roc=a["ours"]["roc"], cash_in=a["ours"]["cash_in"], menu={x["code"]: x["max"] for x in o["options"]},
+                    best=b["max"], best_code=b["code"])
+    if sc:
+        from .comps import market_value
+        nums["market"], nums["values"] = market_value(pin)
+    uw = rd("underwrite", pin)
+    if uw and not o.get("options") and not any(s["max"]["base"].get("ceiling") for s in uw["strategies"] if s["cases"]["base"]["kind"] == "sell"):
+        nums["no_plan"] = True                     # the underwriting ran and no sale plan clears the bars at any price
+    sale = ((dl or {}).get("profile") or {}).get("last_market_sale")
+    if sale and (today() - dt.date.fromisoformat(sale["date"])).days < G["recent_sale_years"] * 365.25: nums["recent_sale"] = sale
+    r["rubric"], r["grade_why"] = rubric(sc, nums)
+    if r.get("grade") and not r.get("grade_by"): r["grade_by"] = "you"            # grades set before the rubric (or on the map) are yours
+    if r.get("grade_by") != "you": r["grade"], r["grade_by"] = r["rubric"], "rubric" if r["rubric"] else None
     stale = [k for k in ("screen card", "comps", "underwriting", "offer memo") if k in have and (today() - have[k]["date"]).days > STALE_DAYS]
     step, cmd = next_step(r, have, stale, nums)
     open_tasks = sorted([t for t in r["tasks"] if not t["done"]], key=lambda t: t["due"] or "9999")
@@ -125,6 +141,50 @@ def refresh(r):
     if r["stage"] == "watch" and r.get("follow_up") and r["follow_up"] <= str(today()): warn.append(f"Follow-up was due {r['follow_up']}")
     flags = [c["check"] for c in (sc or {}).get("checks", []) if c["status"] != "ok"]
     return dict(have=have, numbers=nums, stale=stale, next=step, cmd=cmd, open_tasks=open_tasks, warnings=warn, flags=flags)
+
+
+def k(v): return f"${v / 1000:,.0f}k"
+
+
+def rubric(sc, nums):
+    """the kit's grade for a studied deal (config GRADING): how close the offer menu gets to market value, less for doubt and hard stops"""
+    mv, v = nums.get("market"), nums.get("values") or {}
+    stops = [c["check"] for c in (sc or {}).get("checks", []) if c["status"] == "stop"]
+    if nums.get("no_plan"):
+        return "D", "no plan clears the profit bars at any price" + (f" (market value {k(mv)})" if mv else "") + ("; hard stop: " + ", ".join(stops).lower() if stops else "")
+    if not nums.get("best"): return None, "Not graded: the grade needs the comps, underwriting and offer menu"
+    if not mv: return None, "Not graded: no market value"
+    fa, fb = nums["ceiling"] / mv, nums["best"] / mv
+    # shown rounded down, so a fit of 84.9% never reads as the 85% line it missed
+    why = [f"A {k(nums['ceiling'])} is {int(100 * fa)}% of market value {k(mv)}" + (f"; {nums['best_code']} {k(nums['best'])} reaches {int(100 * fb)}%" if nums["best_code"] != "A" else "")]
+    g = "A" if fa >= G["offer_lands"] else "B" if fb >= G["offer_lands"] else "C" if fb >= G["offer_floor"] else "D"
+    if len(v) > 1 and (max(v.values()) - min(v.values())) / mv > G["values_spread_max"]:
+        g = "ABCDD"["ABCD".index(g) + 1]; why.append("values disagree (" + ", ".join(f"{s} {k(x)}" for s, x in v.items()) + "): confirm before relying")
+    if nums.get("recent_sale"):
+        g = "D"; why.append(f"sold for {k(nums['recent_sale']['price'])} in {nums['recent_sale']['date'][:7]}: a new owner rarely sells")
+    if stops: g = "D"; why.append("hard stop: " + ", ".join(stops).lower())
+    return g, "; ".join(why)
+
+
+def mark(r, grade=None, bucket=None, add=(), drop=()):
+    """your grade, bucket and tags. grade 'auto' hands the grade back to the rubric; bucket 'none' clears it"""
+    if grade:
+        g = grade.strip().upper()
+        if g == "AUTO": r["grade_by"] = "rubric"                 # not None: a grade with no owner reads as yours
+        elif g in ("A", "B", "C", "D"): r["grade"], r["grade_by"] = g, "you"
+        else: raise SystemExit("Grade must be A, B, C, D or auto")
+        log(r, f"grade: {g.lower() if g == 'AUTO' else g}")
+    if bucket:
+        b = bucket.strip().lower(); key = next((x for x, (name, _) in BUCKETS.items() if b in (x, name.lower())), None)
+        if b != "none" and not key: raise SystemExit(f"Bucket must be one of: {', '.join(v[0] for v in BUCKETS.values())}, or none")
+        r["bucket"] = BUCKETS[key][0] if key else None; log(r, f"bucket: {r['bucket'] or 'none'}")
+    label = lambda t: TAGS.get(t.strip().lower(), next((v for v in TAGS.values() if v.lower() == t.strip().lower()), t.strip()))
+    for t in add:
+        if label(t) and label(t) not in r["tags"]: r["tags"].append(label(t)); log(r, f"tag: {label(t)}")
+    for t in drop:
+        if label(t) in r["tags"]: r["tags"].remove(label(t)); log(r, f"untag: {label(t)}")
+    refresh(r); save(r)
+    return r
 
 
 def next_step(r, have, stale, nums):
@@ -143,12 +203,23 @@ def next_step(r, have, stale, nums):
         if c == "Reject": return "Decide: reject with the reason, or say why it stays", f'python -m hub.pipeline decide {pin} reject --reason "..."'
         if c == "Watch": return "Decide: watch with a follow-up date, or pursue at a lower price", f"python -m hub.pipeline decide {pin} watch --follow YYYY-MM-DD"
         return "Comps (SOP 2)", f"python -m hub.comps {pin}"
+    stops = [c["check"].lower() for c in (rd("screens", pin) or {}).get("checks", []) if c["status"] == "stop"]
+    if stops and s in ("study", "offer"):
+        return (f"Hard stop from the screen ({', '.join(stops)}): reject it, or clear the stop first (a geotech or wetland study for a "
+                "critical area) before an offer", f'python -m hub.pipeline decide {pin} reject --reason "{stops[0]}"')
+    if nums.get("no_plan") and s in ("study", "offer") and "underwriting" in have:
+        return ("No plan clears the profit bars at any price: reject it, or watch it in case prices or costs move",
+                f'python -m hub.pipeline decide {pin} reject --reason "no plan pencils"')
     for name, mod, label in (("comps", "comps", "Comps (SOP 2)"), ("underwriting", "underwrite", "Underwriting (SOP 3)"),
                              ("offer memo", "structure", "Offer menu (SOP 4)"), ("loan memo", "loans", "Loan options"),
                              ("offer package", "contracts", "Offer package and letter of intent (SOP 5)")):
-        if name == "loan memo" and nums.get("ceiling") and nums.get("likely") and nums["ceiling"] < .85 * nums["likely"] and s in ("study", "offer"):
-            return (f"Ceiling is {round(100 * nums['ceiling'] / nums['likely'])}% of the likely price: an offer that far under market rarely lands, "
-                    "so watch it with a follow-up date", f"python -m hub.pipeline decide {pin} watch --follow YYYY-MM-DD")
+        if name == "loan memo" and s in ("study", "offer") and nums.get("recent_sale"):
+            x = nums["recent_sale"]
+            return (f"Sold for {money(x['price'])} in {x['date'][:7]}: a new owner rarely sells, so reject it or watch it for a year",
+                    f'python -m hub.pipeline decide {pin} reject --reason "recent sale"')
+        if name == "loan memo" and s in ("study", "offer") and nums.get("best") and nums.get("market") and nums["best"] < G["offer_lands"] * nums["market"]:
+            return (f"The best offer ({nums['best_code']}) is {int(100 * nums['best'] / nums['market'])}% of market value {money(nums['market'])}: "
+                    "an offer that far under market rarely lands, so watch it with a follow-up date", f"python -m hub.pipeline decide {pin} watch --follow YYYY-MM-DD")
         if name not in have and s in ("study", "offer"):
             return label, f"python -m hub.{mod} {pin}"
     if s in ("study", "offer"):
@@ -183,7 +254,7 @@ def finish(r):
 
 def cmd_decide(a):
     r = get(a.pin)
-    if a.grade: r["grade"] = a.grade.upper()
+    if a.grade: r["grade"], r["grade_by"] = a.grade.upper(), "you"
     if a.call == "pursue":
         if r["stage"] in SIDE or STAGES.index(r["stage"]) < STAGES.index("study"): move(r, "study", a.reason or "pursue")
     elif a.call == "watch":
@@ -193,6 +264,10 @@ def cmd_decide(a):
     else:
         r["reason"] = a.reason or "no reason"; move(r, "not interested", r["reason"])
     log(r, f"decision: {a.call}", a.reason or ""); finish(r)
+
+
+def cmd_mark(a):
+    print(show(mark(get(a.pin), a.grade, a.bucket, a.tag, a.untag)))
 
 
 def cmd_stage(a):
@@ -277,7 +352,8 @@ def cmd_import(a):
                 r["reason"] = why; move(r, "not interested", f"map: {why}")
             else:
                 r = r or new(pin, address=e.get("a") or "", city=e.get("c") or "", source="map")
-                r["grade"] = e.get("g") or r["grade"]; r["tags"] = tags or r["tags"]; r["note"] = e.get("n") or r["note"]
+                if e.get("g"): r["grade"], r["grade_by"] = e["g"], "you"
+                r["tags"] = tags or r["tags"]; r["note"] = e.get("n") or r["note"]
             n["updated" if existed else "new"] += 1
             refresh(r); save(r)
     print(f"Imported from {os.path.basename(a.file)}: {n['new']} new, {n['updated']} updated, {n['skipped']} left alone (already further along)")
@@ -314,7 +390,8 @@ def build():
         x = refresh(r); save(r)
         nxt = x["open_tasks"][:3]
         deals.append(dict(pin=r["pin"], address=r["address"], city=r["city"], stage=r["stage"], since=r["stage_since"], call=r["call"],
-                          grade=r["grade"], tags=r["tags"], source=r["source"], follow_up=r.get("follow_up"), reason=r.get("reason"),
+                          grade=r["grade"], grade_by=r.get("grade_by"), rubric=r.get("rubric"), grade_why=r.get("grade_why") or "",
+                          bucket=r.get("bucket"), tags=r["tags"], source=r["source"], follow_up=r.get("follow_up"), reason=r.get("reason"),
                           offer=r.get("offer"), numbers=x["numbers"], next=x["next"], cmd=x["cmd"], warnings=x["warnings"], stale=x["stale"], flags=x["flags"],
                           docs=sorted(x["have"]) + [d["kind"] for d in r["docs"]],
                           tasks=[dict(text=t["text"], due=t["due"]) for t in nxt], open_tasks=len(x["open_tasks"]),
@@ -328,8 +405,9 @@ def build():
     # one row per deal and one per item due: no notes, reasons typed by hand or owner details (the claude.ai board shows these rows)
     order = STAGES + SIDE; n = lambda d, k: d["numbers"].get(k)
     rows = [dict(pin=d["pin"], address=d["address"] or d["pin"], city=d["city"], stage=d["stage"], stage_order=order.index(d["stage"]),
-                 since=d["since"], call=d["call"] or "", grade=d["grade"] or "", tags=", ".join(d["tags"]), plan=n(d, "plan") or "",
-                 likely=n(d, "likely"), ceiling=n(d, "ceiling"), opening=n(d, "opening"), net=n(d, "net"), cash_in=n(d, "cash_in"),
+                 since=d["since"], call=d["call"] or "", grade=d["grade"] or "", grade_by=d["grade_by"] or "", grade_why=d["grade_why"],
+                 bucket=d["bucket"] or "", tags=", ".join(d["tags"]), plan=n(d, "plan") or "",
+                 likely=n(d, "likely"), market=n(d, "market"), ceiling=n(d, "ceiling"), best=n(d, "best"), opening=n(d, "opening"), net=n(d, "net"), cash_in=n(d, "cash_in"),
                  next_step=d["next"], next_task=d["tasks"][0]["text"] if d["tasks"] else "", next_due=(d["tasks"][0]["due"] if d["tasks"] else None) or "",
                  open_tasks=d["open_tasks"], flags=", ".join(d["flags"]), stale=", ".join(d["stale"]), updated=d["updated"])
             for d in sorted(deals, key=lambda d: (order.index(d["stage"]), d["address"]))]
@@ -358,8 +436,9 @@ def board_md(b):
     for s in b["stages"] + b["side"]:
         ds = [d for d in b["deals"] if d["stage"] == s]
         if not ds: continue
-        L += ["", f"## {s[0].upper() + s[1:]} ({len(ds)})", "", "| Lot | Call | Grade | Plan | Ceiling | Next step |", "| --- | --- | --- | --- | --- | --- |"]
-        L += [f"| {d['address'] or d['pin']} ({d['pin']}) | {d['call'] or ''} | {d['grade'] or ''} | {d['numbers'].get('plan') or ''} | "
+        L += ["", f"## {s[0].upper() + s[1:]} ({len(ds)})", "", "| Lot | Call | Grade | Bucket | Plan | Ceiling | Next step |", "| --- | --- | --- | --- | --- | --- | --- |"]
+        L += [f"| {d['address'] or d['pin']} ({d['pin']}) | {d['call'] or ''} | {d['grade'] or ''}{'' if d['grade_by'] != 'you' else ' (yours)'} | "
+              f"{d['bucket'] or ''} | {d['numbers'].get('plan') or ''} | "
               f"{money(d['numbers'].get('ceiling'))} | {d['next']}" + (f" `{d['cmd']}`" if d["cmd"] else "") + " |" for d in ds]
     return "\n".join(L)
 
@@ -368,7 +447,9 @@ def show(r):
     x = refresh(r); n = x["numbers"]
     L = [f"# {r['address'] or r['pin']}, {r['city']} · {r['stage']} since {r['stage_since']}", "",
          f"PIN {r['pin']} · source: {r['source'] or '—'} · call: {r['call'] or '—'} · grade: {r['grade'] or '—'}"
+         + (" (yours)" if r.get("grade_by") == "you" else " (rubric)" if r["grade"] else "") + (f" · bucket: {r['bucket']}" if r.get("bucket") else "")
          + (f" · tags: {', '.join(r['tags'])}" if r["tags"] else "") + (f" · follow up {r['follow_up']}" if r.get("follow_up") else ""), ""]
+    if r.get("grade_why"): L += [f"Rubric{' grade ' + r['rubric'] if r.get('rubric') else ''}: {r['grade_why']}.", ""]
     if r.get("why"): L += [f"Why it came up: {r['why']}", ""]
     if n.get("ceiling"):
         L += [f"Plan: {n['plan']} · ceiling {money(n['ceiling'])}, open at {money(n['opening'])} · likely {money(n['likely'])}"
@@ -389,6 +470,9 @@ if __name__ == "__main__":
     p = sp.add_parser("add"); p.add_argument("lot"); p.add_argument("--source"); p.add_argument("--why"); p.add_argument("--no-screen", action="store_true")
     p = sp.add_parser("decide"); p.add_argument("pin"); p.add_argument("call", choices=["pursue", "watch", "reject"]); p.add_argument("--reason")
     p.add_argument("--follow"); p.add_argument("--grade", choices=list("ABCDabcd"))
+    p = sp.add_parser("mark"); p.add_argument("pin"); p.add_argument("--grade", help="A, B, C, D, or auto (back to the rubric)")
+    p.add_argument("--bucket", help=", ".join(v[0] for v in BUCKETS.values()) + ", or none"); p.add_argument("--tag", action="append", default=[])
+    p.add_argument("--untag", action="append", default=[])
     p = sp.add_parser("stage"); p.add_argument("pin"); p.add_argument("stage"); p.add_argument("--note"); p.add_argument("--offer", choices=list("ABCabc"))
     p.add_argument("--accept"); p.add_argument("--step", choices=["open", "max"], default="open")
     p = sp.add_parser("task"); p.add_argument("pin"); p.add_argument("text"); p.add_argument("--due")
