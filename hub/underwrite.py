@@ -75,6 +75,7 @@ class Lot:
         self.frontages = 2 if sc.get("site", {}).get("corner") else 1
         self.trees = any(c["check"] == "Large trees" and "arborist" in c["detail"] for c in sc["checks"])
         self.p = {g["product"]: g for g in cp["products"] if "error" not in g}
+        self.house = bool(self.house_sf) and "renovated" in self.p          # False on a vacant lot: no renovation, no house to keep
         self.city_c = C["city"].get(self.city, C["city"]["Seattle"])
         rt = rates()
         self.r30 = rt["MORTGAGE30US"]["pct"] / 100; self.prime = rt["DPRIME"]["pct"] / 100
@@ -148,6 +149,7 @@ def acquisition(L, price, months):
 
 # ---------- strategies: each is f(L, price, case) -> result ----------
 def renovate(L, price, case, sell=True):
+    if not L.house: return None
     m = 1 + C["rehab_months"] + CASES[case]["extra"] // 3
     lines = acquisition(L, price, m + (C["months"]["sale"] if sell else 0))
     lines["Renovation (incl. 7% contingency)"] = L.rehab()
@@ -192,15 +194,18 @@ def house_hack(L, price, case):
 
 def split_sell(L, price, case, keep_house=False):
     k = L.split
-    if k < 2 or "land" not in L.p: return None
+    if k < 2 or "land" not in L.p or (keep_house and not L.house): return None
     area = L.lot / k; months = C["months"]["design"] + L.city_c["permit_months"] + CASES[case]["extra"] + C["months"]["sale"]
     lines = acquisition(L, price, months)
-    lines["Renovation (incl. 7% contingency)"] = L.rehab()
+    if L.house: lines["Renovation (incl. 7% contingency)"] = L.rehab()
     lines["Short plat: fees, survey, legal, recording"] = C["plat"]["short"] + C["plat_per_lot"] * k
-    house_v = L.house_on(area, case); lot_v = L.land_lot(area, case)
+    lot_v = L.land_lot(area, case); house_v = L.house_on(area, case) if L.house else lot_v     # a vacant parent lot is one more lot to sell
     gross = house_v + (k - 1) * lot_v; base = sum(lines.values())
-    loan, interest = finance(base, gross, price * (1 + C["closing"]), months, C["rehab_months"], C["months"]["sale"], L.cons_rate(case))
+    loan, interest = finance(base, gross, price * (1 + C["closing"]), months, C["rehab_months"] if L.house else 0, C["months"]["sale"], L.cons_rate(case))
     lots_net = (k - 1) * sell_net(lot_v, commission=0.03)
+    if not L.house:
+        return result("Split and sell", "sell", f"Short plat the vacant lot into {k} lots of about {area:,.0f} sf; sell all {k}", lines, gross, base, loan,
+                      interest, months, k * sell_net(lot_v, commission=0.03), extra=dict(lot_value=round(lot_v), house_value=0, interim_rent=0))
     plan = f"Short plat into {k} lots of about {area:,.0f} sf; renovate the house on its lot; sell {k - 1} vacant lot{'s' if k > 2 else ''}"
     # the house is rented while the plat is in review
     interim = noi_month(L.rent("renovated") or 0, house_v, "house") * (months - C["rehab_months"] - C["months"]["sale"])
@@ -220,7 +225,8 @@ def split_sell(L, price, case, keep_house=False):
 
 def build(L, price, case, keep_house=True, sell=True):
     """townhomes on the parent lots; keep and renovate the house on its own lot, or clear the whole lot"""
-    if "townhome" not in L.p or (keep_house and L.mur): return None
+    if "townhome" not in L.p or (keep_house and (L.mur or not L.house)): return None
+    demo = not keep_house and L.house_sf > 0
     c = CASES[case]; th_sf = L.sf("townhome"); cc = L.city_c
     if keep_house:
         k = max(L.split, 2); area = L.lot / k
@@ -232,8 +238,8 @@ def build(L, price, case, keep_house=True, sell=True):
     lines = acquisition(L, price, months)
     if keep_house: lines["Renovation (incl. 7% contingency)"] = L.rehab()
     street = cc["street"][1] if L.frontages > 1 else cc["street"][0]
-    hard = (n * th_sf * c["hard"] + C["site"] + C["site_per_home"] * n + street + (0 if keep_house else C["demolition"])) * (1 + C["hard_contingency"])
-    lines[f"Build {n} townhomes of {th_sf:,.0f} sf at ${c['hard']}/sf, site, street ({L.frontages} frontage{'s' if L.frontages > 1 else ''}), {'' if keep_house else 'demolition, '}7% contingency"] = hard
+    hard = (n * th_sf * c["hard"] + C["site"] + C["site_per_home"] * n + street + (C["demolition"] if demo else 0)) * (1 + C["hard_contingency"])
+    lines[f"Build {n} townhomes of {th_sf:,.0f} sf at ${c['hard']}/sf, site, street ({L.frontages} frontage{'s' if L.frontages > 1 else ''}), {'demolition, ' if demo else ''}7% contingency"] = hard
     soft = (n * (C["design_per_home"] + cc["permit"] + cc["utility"] + C["misc_per_home"]) + C["studies"] + C["legal"] + C["plat"]["unit_lot"] + C["plat_per_lot"] * n) * (1 + C["soft_contingency"])
     lines["Design, permits, utility and impact fees, studies, unit-lot plat, legal, 10% contingency"] = soft
     lines["Builder's risk insurance"] = hard * C["builders_risk"]
@@ -242,9 +248,10 @@ def build(L, price, case, keep_house=True, sell=True):
     # rent the existing house while designing and permitting (and during the build when it is kept)
     rent_m = (C["months"]["design"] + cc["permit_months"] + c["extra"]) + (C["months"]["build"] if keep_house else 0)
     if keep_house: interim = noi_month(L.rent("renovated") or 0, house_v, "house") * (rent_m - C["rehab_months"])
-    else: interim = noi_month(L.rent("asis") or 0, L.value("asis", case) or price, "house") * rent_m
+    elif L.house_sf: interim = noi_month(L.rent("asis") or 0, L.value("asis", case) or price, "house") * rent_m
+    else: interim = 0         # nothing to rent on a vacant lot; its tax is already in the holding costs
     plan = (f"Short plat into {k} lots; keep and renovate the house on one; build {n} townhomes on the rest" if keep_house
-            else f"Clear the lot and build {n} townhomes")
+            else f"Clear the lot and build {n} townhomes" if L.house_sf else f"Build {n} townhomes on the vacant lot")
     name = ("Build to sell" if sell else "Build to rent") + (", keep the house" if keep_house else ", clear the lot")
     extra = dict(units=n, unit_sf=th_sf, unit_value=round(th_v), house_value=round(house_v), interim_rent=round(interim))
     if sell:

@@ -58,7 +58,8 @@ def parcel(pin):
     hit = _locate(pin)
     if not hit: raise KeyError(f"PIN {pin} is not in data/kc/county_parcels")
     r = json.load(open(os.path.join(DATA, "kc", "county_parcels", hit[0])))[hit[1]]
-    return dict(pin=r[0], addr=r[1], zip=r[2], city=r[3], ring=r[4])
+    # parcels with no street address carry the city in capitals ("SEATTLE"); the layer registry is keyed "Seattle"
+    return dict(pin=r[0], addr=r[1], zip=r[2], city=(r[3] or "").title(), ring=r[4])
 
 
 class Frame:
