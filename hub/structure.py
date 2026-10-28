@@ -53,8 +53,12 @@ def profile(pin, sc, hist):
     if (f.get("condition") or 3) <= 2: signs.append("the Assessor rates the house in fair or poor condition")
     if f.get("oil_heat"): signs.append("oil heat: a tank decommission is part of any sale")
     if f.get("year_built") and f["year_built"] < 1960 and (f.get("condition") or 3) <= 3: signs.append(f"{today.year - f['year_built']}-year-old house, average condition: deferred updates likely")
-    loan = ("No market sale or refinance shows in these records after " + last_mkt["date"][:4] + "; a loan, if any, is likely small after "
-            f"{years:.0f} years, but only the title report or the Recorder's deeds of trust will tell") if last_mkt else "Unknown; read the title report"
+    mkt_years = (today - pd.Timestamp(last_mkt["date"])).days / 365.25 if last_mkt else None    # a loan amortizes from the purchase, not the last transfer
+    tell = "only the title report or the Recorder's deeds of trust will tell (a refinance does not show in sale records)"
+    loan = ("Unknown; read the title report" if not last_mkt else
+            f"Bought for ${last_mkt['price']:,} in {last_mkt['date'][:7]}: a purchase loan from then likely still carries most of its balance; {tell}"
+            if mkt_years < 15 else
+            f"No market sale shows in these records after {last_mkt['date'][:4]}; a loan from then, if any, is likely small after {mkt_years:.0f} years, but {tell}")
     return dict(years_owned=years, last_transfer=last, last_market_sale=last_mkt, transfers=hist, likely_loan=loan, signs=signs)
 
 
