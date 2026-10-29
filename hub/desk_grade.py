@@ -20,7 +20,7 @@ every lot studied in full in October 2026 that graded A to C sat at 83% or more 
 replaces the desk one. Lots that grade A, B or C join the pipeline (source = the list's name); D lots stay in the grades file only. Writes data/hub/grades/<name>.csv (the graded lots, best
 first), <name>_out_of_scope.csv and <name>.md (the summary). No owner or taxpayer names are read.
 """
-import argparse, base64, datetime as dt, glob, gzip, json, math, os, re, subprocess, sys
+import argparse, base64, datetime as dt, glob, gzip, json, math, os, re, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import numpy as np, pandas as pd
 
@@ -34,6 +34,7 @@ LABEL = {"R": "Renovate", "K": "Renovate + backyard cottage", "S": "Split: keep 
 COND = {1: "Poor", 2: "Fair", 3: "Average", 4: "Good", 5: "Very good"}
 ASSESSOR = "https://blue.kingcounty.com/Assessor/eRealProperty/Detail.aspx?ParcelNbr="
 today = dt.date.today
+FRESH_DAYS = 3                                 # a study step younger than this is not redone when a run resumes
 
 
 def k(v): return f"${v / 1000:,.0f}k"
@@ -257,12 +258,14 @@ def run(mod, pin):
 
 
 def study_one(pin):
-    """comps, underwriting and the offer menu, skipping a step whose output is already there from today"""
+    """comps, underwriting and the offer menu; a step is skipped when its output is under FRESH_DAYS old and newer than the step before it"""
+    before = 0
     for mod, sub in (("comps", "comps"), ("underwrite", "underwrite"), ("structure", "deals")):
-        f = os.path.join(HUB, sub, f"{pin}.json")
-        if os.path.exists(f) and dt.date.fromtimestamp(os.path.getmtime(f)) == today(): continue
+        f = os.path.join(HUB, sub, f"{pin}.json"); t = os.path.getmtime(f) if os.path.exists(f) else 0
+        if t > before and time.time() - t < FRESH_DAYS * 86400: before = t; continue
         code, err = run(mod, pin)
         if code: return pin, f"{mod}: {err[:120]}"
+        before = time.time()
     return pin, ""
 
 
