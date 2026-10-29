@@ -53,10 +53,11 @@ def solve(fn, lo=0, hi=6e6):
     return round(lo, -3)
 
 
-def noi_month(rent, value, kind, management=True):
-    """monthly net operating income: rent less vacancy, upkeep, management, property tax and insurance"""
+def noi_month(rent, value, kind, management=True, tax=True):
+    """monthly net operating income: rent less vacancy, upkeep, management, property tax and insurance.
+    tax=False for rent while a project waits: the lot's tax is already a holding cost"""
     return (rent * (1 - C["vacancy"] - C["upkeep"] - (C["management"] if management else 0))
-            - value * C["tax"] / 12 - C["insurance_yr"][kind] / 12)
+            - (value * C["tax"] / 12 if tax else 0) - C["insurance_yr"][kind] / 12)
 
 
 # ---------- the lot ----------
@@ -85,6 +86,10 @@ class Lot:
 
     def value(self, product, case): return self.p[product]["base"] * CASES[case]["vadj"] if product in self.p else None
     def rent(self, product): return (self.p.get(product, {}).get("rents") or {}).get("base")
+    def rent_waiting(self, product):
+        """rent while a project waits: the rental comps, else the rent Zestimate, else HUD's fair-market rent"""
+        r = self.p.get(product, {}).get("rents") or {}
+        return r.get("base") or r.get("zestimate") or r.get("hud") or 0
     def sf(self, product): return self.p[product]["subject"]["sf"]
 
     def rehab(self):
@@ -210,7 +215,7 @@ def split_sell(L, price, case, keep_house=False):
                       interest, months, k * sell_net(lot_v, commission=0.03), extra=dict(lot_value=round(lot_v), house_value=0, interim_rent=0))
     plan = f"Short plat into {k} lots of about {area:,.0f} sf; renovate the house on its lot; sell {k - 1} vacant lot{'s' if k > 2 else ''}"
     # the house is rented while the plat is in review
-    interim = noi_month(L.rent("renovated") or 0, house_v, "house") * (months - C["rehab_months"] - C["months"]["sale"])
+    interim = noi_month(L.rent_waiting("renovated"), house_v, "house", tax=False) * (months - C["rehab_months"] - C["months"]["sale"])
     if not keep_house:
         return result("Split and sell", "sell", plan + " and the house", lines, gross, base, loan, interest, months, sell_net(house_v) + lots_net + interim,
                       extra=dict(lot_value=round(lot_v), house_value=round(house_v), interim_rent=round(interim)))
@@ -249,8 +254,8 @@ def build(L, price, case, keep_house=True, sell=True):
     loan, interest = finance(base, gross, price * (1 + C["closing"]), months, C["months"]["build"], C["months"]["sale"], L.cons_rate(case))
     # rent the existing house while designing and permitting (and during the build when it is kept)
     rent_m = (C["months"]["design"] + cc["permit_months"] + c["extra"]) + (C["months"]["build"] if keep_house else 0)
-    if keep_house: interim = noi_month(L.rent("renovated") or 0, house_v, "house") * (rent_m - C["rehab_months"])
-    elif L.house_sf: interim = noi_month(L.rent("asis") or 0, L.value("asis", case) or price, "house") * rent_m
+    if keep_house: interim = noi_month(L.rent_waiting("renovated"), house_v, "house", tax=False) * (rent_m - C["rehab_months"])
+    elif L.house_sf: interim = noi_month(L.rent_waiting("asis"), L.value("asis", case) or price, "house", tax=False) * rent_m
     else: interim = 0         # nothing to rent on a vacant lot; its tax is already in the holding costs
     plan = (f"Short plat into {k} lots; keep and renovate the house on one; build {n} townhomes on the rest" if keep_house
             else f"Clear the lot and build {n} townhomes" if L.house_sf else f"Build {n} townhomes on the vacant lot")
