@@ -79,6 +79,7 @@ ul.due time{color:var(--muted);font-variant-numeric:tabular-nums}
 .md>p,.md>ul,.md>ol,.md>blockquote,.md>h1,.md>h2,.md>h3{max-width:96ch}
 .md table{margin:8px 0;display:block;max-width:100%;overflow-x:auto;overflow-wrap:normal}
 .md td,.md th{white-space:nowrap}
+.md td:first-child{white-space:normal;min-width:14rem;max-width:24rem}
 .md pre{white-space:pre-wrap;font:13px/1.5 var(--mono);background:var(--code);padding:12px;border-radius:6px;overflow-x:auto}
 .md code{font-family:var(--mono);font-size:.92em;background:var(--code);padding:1px 4px;border-radius:3px}
 .md blockquote{margin:8px 0;padding:6px 12px;border-left:3px solid var(--warn);color:var(--fg);background:var(--accent-soft)}

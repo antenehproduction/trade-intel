@@ -260,7 +260,8 @@ def build(L, price, case, keep_house=True, sell=True):
     plan = (f"Short plat into {k} lots; keep and renovate the house on one; build {n} townhomes on the rest" if keep_house
             else f"Clear the lot and build {n} townhomes" if L.house_sf else f"Build {n} townhomes on the vacant lot")
     name = ("Build to sell" if sell else "Build to rent") + (", keep the house" if keep_house else ", clear the lot")
-    extra = dict(units=n, unit_sf=th_sf, unit_value=round(th_v), house_value=round(house_v), interim_rent=round(interim))
+    build_cost = hard + soft + lines["Builder's risk insurance"]       # the homes alone: no land, renovation, tax or financing
+    extra = dict(units=n, unit_sf=th_sf, unit_value=round(th_v), house_value=round(house_v), interim_rent=round(interim), build_cost=round(build_cost))
     if sell:
         return result(name, "sell", plan + (", sell all" if keep_house else ", sell them"), lines, gross, base, loan, interest, months,
                       n * sell_net(th_v) + (sell_net(house_v) if keep_house else 0) + interim, extra=extra)
@@ -360,6 +361,13 @@ def underwrite(pin, price=None):
     return out
 
 
+def label(b):
+    """strategy name; a build also names its homes and what they cost to build"""
+    if not b.get("build_cost"): return b["name"]
+    return (f"{b['name']}: {b['units']} townhome{'s' if b['units'] > 1 else ''} of {b['unit_sf']:,.0f} sf" + (" + the house" if b.get("house_value") else "")
+            + f", build cost {money(b['build_cost'])} ({money(b['build_cost'] / b['units'])} a home)")
+
+
 def markdown(o):
     m = money
     cr = o["criteria"]
@@ -374,10 +382,10 @@ def markdown(o):
     for s in o["strategies"]:
         b, ob, st = s["cases"]["base"], s["cases"]["owner"], s["cases"]["stress"]
         if b["kind"] == "sell":
-            L.append(f"| {b['name']} | {m(b['gross'])} | {m(b['cost'])} | **{m(b['net'])}** | {b['roc']}% | {m(b['cash_in'])} | {b['months']} | {m(ob['net'])} | {m(st['net'])} |")
+            L.append(f"| {label(b)} | {m(b['gross'])} | {m(b['cost'])} | **{m(b['net'])}** | {b['roc']}% | {m(b['cash_in'])} | {b['months']} | {m(ob['net'])} | {m(st['net'])} |")
         elif b["kind"] == "hold":
             h = b["hold"]
-            L.append(f"| {b['name']} | {m(b['gross'])} | {m(b['cost'])} | **{m(h['cash_flow'])}/mo** (DSCR {h['dscr']}) | | {m(b['cash_in'])}, {m(h['cash_left_in'])} left in | {b['months']} | "
+            L.append(f"| {label(b)} | {m(b['gross'])} | {m(b['cost'])} | **{m(h['cash_flow'])}/mo** (DSCR {h['dscr']}) | | {m(b['cash_in'])}, {m(h['cash_left_in'])} left in | {b['months']} | "
                      f"{m(ob['hold']['cash_flow'])}/mo, {m(ob['hold']['cash_left_in'])} left in | {m(st['hold']['cash_flow'])}/mo, {m(st['hold']['cash_left_in'])} left in |")
         else:
             L.append(f"| {b['name']} | {m(b['gross'])} | {m(b['cost'])} | costs you **{m(b['cost_to_live'])}/mo** to live there | | {m(b['cash_in'])} | {b['months']} | | {m(st['cost_to_live'])}/mo |")
@@ -385,7 +393,7 @@ def markdown(o):
     n = lambda v: m(v) if v is not None else "fails at any price"
     for s in o["strategies"]:
         b, x, xo = s["cases"]["base"], s["max"]["base"], s["max"]["owner"]
-        L.append(f"| {b['name']} | {n(x['rule_70'])} | {n(x['rule_65'])} | {n(x.get('net_250k')) if b['kind'] == 'sell' else ''} | {n(x.get('roc_20')) if b['kind'] == 'sell' else ''} | "
+        L.append(f"| {label(b)} | {n(x['rule_70'])} | {n(x['rule_65'])} | {n(x.get('net_250k')) if b['kind'] == 'sell' else ''} | {n(x.get('roc_20')) if b['kind'] == 'sell' else ''} | "
                  f"**{n(x['ceiling'])}** | {n(xo['ceiling'])} |")
     L += ["", "Ceiling = the lower of the 70% rule and the profit bar ($250k net or 20% on cost, whichever allows more); for rentals, the 70% rule. "
           "Open at or below the 65% figure; a price above the ceiling fails the criteria: re-price it or walk.", ""]
