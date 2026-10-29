@@ -63,6 +63,7 @@ th[aria-sort=descending] button::after{content:" \\2193"}
 td{border-bottom:1px solid var(--line);padding:8px;vertical-align:top}
 td.num,th.num{text-align:right;white-space:nowrap}
 td.step{min-width:16rem}
+td.idx{color:var(--muted);font-variant-numeric:tabular-nums}
 td.step code{display:inline-block;margin-top:4px;font:12px/1.4 var(--mono);background:var(--code);padding:2px 6px;border-radius:4px;word-break:break-all}
 .pill{display:inline-block;padding:1px 8px;border-radius:999px;border:1px solid var(--line);white-space:nowrap;font-size:12px}
 .pill.go{color:var(--ok);border-color:currentColor}
@@ -163,6 +164,7 @@ def board_page():
   <div class="scroll">
     <table>
       <thead><tr>
+        <th class="num">#</th>
         <th><button type="button" data-sort="address">Lot</button></th>
         <th aria-sort="ascending"><button type="button" data-sort="stage_order">Stage</button></th>
         <th><button type="button" data-sort="grade">Grade</button></th>
@@ -291,8 +293,9 @@ function rows() {{
     .sort((a, b) => {{ const x = val(a), y = val(b); if (x == null || x === '') return 1; if (y == null || y === '') return -1;
       return S.dir * (typeof x === 'number' ? x - y : String(x).localeCompare(String(y))); }});
   document.getElementById('none').hidden = list.length > 0;
-  document.getElementById('rows').replaceChildren(...list.map((r) => {{
+  document.getElementById('rows').replaceChildren(...list.map((r, i) => {{
     const tr = el('tr'); const td = (cls, text) => {{ const c = el('td', cls, text); tr.append(c); return c; }};
+    td('num idx', String(i + 1));
     const lot = td(); const a = el('a', '', r.address); a.href = '/deal/' + encodeURIComponent(r.pin);
     const ax = el('a', '', 'Assessor'); ax.href = 'https://blue.kingcounty.com/Assessor/eRealProperty/Detail.aspx?ParcelNbr=' + encodeURIComponent(r.pin); ax.target = '_blank'; ax.rel = 'noopener';
     const sub = el('span', 'sub', r.pin + ' · '); sub.append(ax); lot.append(a, sub);
