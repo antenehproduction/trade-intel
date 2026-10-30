@@ -44,13 +44,13 @@ def money(v):
 
 
 def solve(fn, lo=0, hi=6e6):
-    """largest price where fn(price) >= 0 (fn falls as price rises)"""
+    """largest price where fn(price) >= 0 (fn falls as price rises), rounded down to $1,000 so it still meets the bar"""
     if fn(lo) < 0: return None
     for _ in range(50):
         mid = (lo + hi) / 2
         if fn(mid) >= 0: lo = mid
         else: hi = mid
-    return round(lo, -3)
+    return math.floor(lo / 1000) * 1000
 
 
 def noi_month(rent, value, kind, management=True, tax=True):

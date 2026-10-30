@@ -146,7 +146,9 @@ def structure(pin, key=None):
     sells = [s for s in uw["strategies"] if s["cases"]["base"]["kind"] == "sell" and (s["max"]["base"].get("ceiling") or (s.get("exception") or {}).get("ceiling"))]
     if key is None:
         if not sells: raise SystemExit("No sale strategy meets the bars at any price: walk, or re-run the comps and underwriting")
-        key = max(sells, key=lambda s: s["cases"]["base"]["net"])["key"]
+        # the plan that can pay the most and still meet the bars (its ceiling, or the new-build exception's); ties go to the bigger profit
+        top = lambda s: max(s["max"]["base"].get("ceiling") or 0, (s.get("exception") or {}).get("ceiling") or 0)
+        key = max(sells, key=lambda s: (top(s), s["cases"]["base"]["net"]))["key"]
     hist = history(pin); offer = menu(L, key)
     if offer: offer["market"], offer["values"] = market_value(pin)
     deal = dict(pin=pin, address=uw["address"], city=uw["city"], zone=uw["zone"], stage="offer drafted", updated=time.strftime("%Y-%m-%d"),
