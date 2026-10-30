@@ -174,7 +174,7 @@ def sales_grid(S, product, s, pin, loc):
     rows = []
     for _, c in C.iterrows():
         lines = adjust(c, s, rates["rates"], loc["fx"]); net = sum(lines.values()); gross = sum(abs(v) for v in lines.values())
-        rows.append(dict(pin=c.pin, addr=c.addr, link=KC + c.pin, date=c.date.strftime("%Y-%m"), price=int(c.price), mi=round(c.mi, 2), sf=int(c.sf),
+        rows.append(dict(pin=c.pin, addr=c.addr, link=KC + c.pin, lat=round(c.lat, 6), lng=round(c.lng, 6), date=c.date.strftime("%Y-%m"), price=int(c.price), mi=round(c.mi, 2), sf=int(c.sf),
                          lot=int(c.lot or 0), yb=int(c.yb), reno=int(c.yr_reno or 0), cond=int(c.cond), grade=int(c.grade), beds=int(c.beds), baths=float(c.baths), area=c.area,
                          adj={k: round(v, -2) for k, v in lines.items()}, adjusted=round(c.price + net, -3), gross_pct=round(100 * gross / c.price)))
     vals = np.array([r["adjusted"] for r in rows]); med = float(np.median(vals))
@@ -202,7 +202,7 @@ def land_grid(S, fx, pin, city, zone, lot):
     note = "" if (mi, mo) == (1.0, 18) else f"Land sales are sparse; widened to {mi:g} miles and {mo} months"
     C = C.assign(score=C.mi + C.months / 18).sort_values("score").head(10)
     homes = lambda z, l: (lambda h: h if isinstance(h, int) else 4)(zone_rules(city, z, l)["homes"])
-    rows = [dict(pin=c.pin, addr=c.addr, link=KC + c.pin, date=c.date.strftime("%Y-%m"), price=int(c.price), mi=round(c.mi, 2), zone=c.zone, lot=int(c.lot),
+    rows = [dict(pin=c.pin, addr=c.addr, link=KC + c.pin, lat=round(c.lat, 6), lng=round(c.lng, 6), date=c.date.strftime("%Y-%m"), price=int(c.price), mi=round(c.mi, 2), zone=c.zone, lot=int(c.lot),
                  kind=c.kind, per_sf=round(c.price / c.lot), homes=homes(c.zone, c.lot), per_home=round(c.price / homes(c.zone, c.lot), -3)) for _, c in C.iterrows()]
     if not rows: return dict(product="land", label="Land", error=f"no {fam} land or teardown sales within 3 miles")
     psf = [r["per_sf"] for r in rows]; ph = [r["per_home"] for r in rows]
@@ -298,7 +298,7 @@ def comps(pin, products=None, args=None):
         ages = {}
     args = args or argparse.Namespace()
     loc = area_effects(S)
-    out = dict(pin=pin, address=p["addr"], city=p["city"], zip=p["zip"], zone=zone, as_of=TODAY.strftime("%Y-%m-%d"),
+    out = dict(pin=pin, address=p["addr"], city=p["city"], zip=p["zip"], lat=round(lat, 6), lng=round(lng, 6), zone=zone, as_of=TODAY.strftime("%Y-%m-%d"),
                sales_through=S.date.max().strftime("%Y-%m-%d"), area=fx.get("area"),
                location=dict(base=loc["base"], n=loc["n"], r2=loc["r2"], pct={a: round(100 * v, 1) for a, v in loc["fx"].items()}), products=[])
     for prod in products or list(PRODUCTS):

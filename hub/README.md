@@ -225,6 +225,10 @@ python -m hub.pipeline board
   the deal list you set each deal's grade, bucket and tags, saved to its record at once, and filter by stage, bucket, grade and tag (the
   page remembers your filters in this browser). It listens on this computer only, accepts changes only from its own page, uploads
   nothing, and shows your notes. Stop it with Ctrl+C. In the Claude desktop app it is the `deal-board` preview.
+  Each comps page links every category (house as-is, renovated, new house, townhome, cottage, land) to a map at `/map/<pin>?p=<category>`:
+  the subject, the numbered comps from that table, the live listings (L) and rentals (R), distance rings from the subject, and for each
+  comp its distance to the subject and to the nearest other comp. Comps within about 160 ft share one marker. The map tiles come from
+  OpenStreetMap, so the map needs the internet.
 - **claude.ai board:** `board` refreshes every record and writes `board.md` and `board.json`, plus `board_deals.json` and `board_due.csv` for the
   Deal Pipeline page on claude.ai (https://claude.ai/artifact/SezhBboiZcPLiCDg33xU1F). After a run, ask Claude to refresh the board: it
   uploads the two files and updates the page's sources. The page shows stages, the screen call, plan, ceiling, net, next step, due dates

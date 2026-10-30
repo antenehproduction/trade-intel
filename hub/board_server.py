@@ -9,7 +9,7 @@ notes, since it never leaves this computer. Grade, bucket and tag a deal right i
 """
 import argparse, html, json, os, re, sys, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))      # so it also runs as a plain script
 from hub import pipeline as P
@@ -329,19 +329,20 @@ sortMark(); dueList(); draw();
     return page("Deal Pipeline", body, script)
 
 
-def md_page(title, back, md, links=""):
+def md_page(title, back, md, links="", after=""):
     body = (f'<p class="meta"><a href="{back[0]}">{html.escape(back[1])}</a></p>{links}'
             f'<article class="card md" id="md"><pre>{html.escape(md)}</pre></article>')
     script = (MARKED + f"<script>const M = {embed(md)}; if (window.marked) document.getElementById('md').innerHTML = marked.parse(M);"
-              " document.querySelectorAll('#md a[href^=\"http\"]').forEach((a) => { a.target = '_blank'; a.rel = 'noopener'; });</script>")
+              " document.querySelectorAll('#md a[href^=\"http\"]').forEach((a) => { a.target = '_blank'; a.rel = 'noopener'; });" + after + "</script>")
     return page(title, body, script)
 
 
 def deal_page(pin):
     r = P.get(pin)
     have = P.outputs(pin)
-    links = '<nav class="docs" aria-label="Documents">' + "".join(
-        f'<a href="/doc/{html.escape(v["path"])}">{html.escape(k)} · {v["date"]}</a>' for k, v in have.items()) + "</nav>" if have else ""
+    links = ('<nav class="docs" aria-label="Documents">' + "".join(
+        f'<a href="/doc/{html.escape(v["path"])}">{html.escape(k)} · {v["date"]}</a>' for k, v in have.items())
+             + (f'<a href="/map/{pin}">comps map</a>' if "comps" in have else "") + "</nav>") if have else ""
     return md_page(f"{r['address'] or pin} · Deal Pipeline", ("/", "All deals"), P.show(r), links)
 
 
@@ -351,7 +352,190 @@ def doc_page(rel):
         raise FileNotFoundError(rel)
     pin = os.path.basename(f)[:10]
     back = (f"/deal/{pin}", "Back to the deal") if pin.isdigit() else ("/", "All deals")
-    return md_page(f"{os.path.basename(f)} · Deal Pipeline", back, open(f, encoding="utf-8").read())
+    nav, after = comps_links(pin) if os.path.dirname(f) == os.path.join(ROOT, "hub", "comps") else ("", "")
+    return md_page(f"{os.path.basename(f)} · Deal Pipeline", back, open(f, encoding="utf-8").read(), nav, after)
+
+
+# ---------- comps on a map ----------
+LEAFLET = ('<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">'
+           '<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>')
+MAP_CSS = """<style>
+#map{height:min(70vh,640px);border-radius:8px;border:1px solid var(--line)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.chipbtn{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--panel);color:var(--fg);border-radius:999px;padding:3px 10px;cursor:pointer;display:inline-flex;gap:6px;align-items:center}
+.chipbtn[aria-pressed=true]{border-color:var(--accent);background:var(--accent-soft);font-weight:600}
+.chips label{font-size:13px;display:inline-flex;gap:6px;align-items:center;margin-left:8px}
+.sw{width:10px;height:10px;border-radius:50%;display:inline-block}
+.pinicon{background:none;border:none}
+.cm-n{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#fff;font:600 12px/1 var(--sans);border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.45)}
+.cm-n.sm{width:20px;height:20px;font-size:11px;border-width:1px;box-shadow:none}
+.cm-x{display:grid;place-items:center;width:20px;height:20px;background:#fff;font:600 10px/1 var(--sans);border:2px solid;box-shadow:0 1px 2px rgba(0,0,0,.35)}
+.cm-x.l{border-radius:3px}.cm-x.r{border-radius:50%}
+.cm-s{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#111;color:#ffd84d;font-size:17px;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)}
+.ringlab{display:inline-block;padding:0 4px;border-radius:4px;background:rgba(255,255,255,.85);color:#334155;font:600 11px/16px var(--sans);white-space:nowrap}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--fg)}
+.leaflet-popup-content{font:13px/1.45 var(--sans);margin:10px 12px}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}}
+:root[data-theme="dark"] .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.9) contrast(.9)}
+.spread{margin:0;padding-left:18px;font-size:13px;color:var(--muted)}
+.tablewrap{overflow-x:auto}
+table.cm{width:100%;border-collapse:collapse;font-size:13px}
+table.cm th{text-align:left;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.cm th.num{text-align:right}
+table.cm tbody tr{cursor:pointer}table.cm tbody tr:hover{background:var(--accent-soft)}
+</style>"""
+MAP_JS = r"""
+const COLORS = {asis: '#2563eb', renovated: '#15803d', new_house: '#7c3aed', townhome: '#c2410c', cottage: '#0e7490', land: '#a16207'};
+const RINGS = [0.25, 0.5, 1, 1.5, 2, 3]; const SAME = 0.01, GROUP = 0.03;      // miles: the same site; close enough to share one marker (about 160 ft)
+const mi = (a, b) => { const r = Math.PI / 180, h = Math.sin((b[0] - a[0]) * r / 2) ** 2 + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin((b[1] - a[1]) * r / 2) ** 2; return 7917.6 * Math.asin(Math.sqrt(h)); };
+const f2 = (v) => v.toFixed(2);
+const money = (v) => v == null ? '' : '$' + Math.round(v).toLocaleString('en-US');
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+const S = [D.lat, D.lng];
+const map = L.map('map');
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'}).addTo(map);
+L.control.scale({metric: false}).addTo(map);
+const icon = (html, size) => L.divIcon({className: 'pinicon', html, iconSize: [size, size], iconAnchor: [size / 2, size / 2], popupAnchor: [0, -size / 2]});
+L.marker(S, {icon: icon('<span class="cm-s" title="Subject">&#9733;</span>', 30), zIndexOffset: 1000}).bindPopup('<b>Subject</b><br>' + esc(D.address)).addTo(map);
+const rings = L.layerGroup().addTo(map); const groups = {}; const markers = {}; let line = null; let labs = [];
+function ringLabels() {        // a label shows when its ring is 40 px out and 50 px past the last label shown
+  const o = map.latLngToContainerPoint(S); let last = -99;
+  labs.forEach(({m, d}) => { const r = o.distanceTo(map.latLngToContainerPoint([S[0] + d / 69.05, S[1]])); const ok = r >= 40 && r - last >= 50; m.setOpacity(ok ? 1 : 0); if (ok) last = r; });
+}
+map.on('zoomend', ringLabels);
+const on = new Set(D.start ? [D.start] : D.cats.map((c) => c.key)); let extras = true;
+const link = (r) => r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.addr)}</a>` : esc(r.addr);
+D.cats.forEach((c) => {
+  const col = COLORS[c.key] || '#475569'; const g = L.layerGroup(); const x = L.layerGroup();
+  const spots = [];
+  c.sales.forEach((r) => {
+    const p = [r.lat, r.lng];
+    r.near = c.sales.filter((o) => o !== r).map((o) => ({n: o.n, d: mi(p, [o.lat, o.lng])})).sort((a, b) => a.d - b.d)[0];
+    const at = spots.find((t) => mi(t.p, p) < GROUP); if (at) at.rs.push(r); else spots.push({p, rs: [r]});
+  });
+  spots.forEach(({p, rs}) => {
+    const nums = rs.map((r) => r.n).join(', '), w = 14 + 7 * nums.length;
+    const one = (r) => `${link(r)}<br>Sold ${esc(r.date)} for ${money(r.price)}` + (r.sf ? ` · ${r.sf.toLocaleString('en-US')} sf` : '')
+      + (r.lot && !r.sf ? ` · lot ${r.lot.toLocaleString('en-US')} sf` : '') + (r.adjusted ? `<br>Adjusted to the subject: ${money(r.adjusted)}` : '');
+    const others = c.sales.filter((o) => !rs.includes(o)).map((o) => ({n: o.n, d: mi(p, [o.lat, o.lng])})).sort((a, b) => a.d - b.d)[0];
+    const m = L.marker(p, {icon: L.divIcon({className: 'pinicon', html: `<span class="cm-n" style="background:${col};width:${w}px;border-radius:12px">${nums}</span>`,
+      iconSize: [w, 24], iconAnchor: [w / 2, 12], popupAnchor: [0, -12]})}).bindPopup(
+      (rs.length > 1 ? `<b>${esc(c.label)} #${nums}</b>: ${rs.length} sales within 160 ft of each other<br>` + rs.map((r) => `<b>#${r.n}</b> ${one(r)}`).join('<br>')
+                     : `<b>${esc(c.label)} #${nums}</b><br>${one(rs[0])}`)
+      + `<br>${f2(rs[0].mi)} mi from the subject` + (others ? ` · nearest other comp #${others.n}, ${f2(others.d)} mi` : ''));
+    m.on('popupopen', () => { if (line) line.remove(); line = L.polyline([p, S], {color: col, weight: 2, dashArray: '6 6'}).addTo(map); });
+    m.on('popupclose', () => { if (line) { line.remove(); line = null; } });
+    g.addLayer(m); rs.forEach((r) => { markers[c.key + r.n] = m; });
+  });
+  c.listings.forEach((r) => x.addLayer(L.marker([r.lat, r.lng], {icon: icon(`<span class="cm-x l" style="border-color:${col};color:${col}">L</span>`, 20)}).bindPopup(
+    `<b>${esc(c.label)}: for sale now</b><br>${link(r)}<br>Asking ${money(r.price)}` + (r.sf ? ` · ${r.sf.toLocaleString('en-US')} sf` : '') + `<br>${f2(mi(S, [r.lat, r.lng]))} mi from the subject`)));
+  c.rentals.forEach((r) => x.addLayer(L.marker([r.lat, r.lng], {icon: icon(`<span class="cm-x r" style="border-color:${col};color:${col}">R</span>`, 20)}).bindPopup(
+    `<b>${esc(c.label)}: for rent</b><br>${link(r)}<br>${money(r.rent)}/mo` + (r.sf ? ` · ${r.sf.toLocaleString('en-US')} sf` : '') + `<br>${f2(mi(S, [r.lat, r.lng]))} mi from the subject`)));
+  groups[c.key] = {g, x, col};
+});
+const chips = document.getElementById('chips');
+function chipRow() {
+  const all = document.createElement('button'); all.type = 'button'; all.className = 'chipbtn'; all.textContent = 'All categories';
+  all.setAttribute('aria-pressed', String(on.size === D.cats.length)); all.onclick = () => { D.cats.forEach((c) => on.add(c.key)); draw(); };
+  const btns = D.cats.map((c) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chipbtn'; b.setAttribute('aria-pressed', String(on.has(c.key)));
+    b.innerHTML = `<span class="sw" style="background:${groups[c.key].col}"></span>${esc(c.label)} (${c.sales.length})`;
+    b.onclick = () => { if (on.has(c.key) && on.size > 1) on.delete(c.key); else on.add(c.key); draw(); }; return b; });
+  const lab = document.createElement('label'); const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = extras;
+  cb.onchange = () => { extras = cb.checked; draw(); }; lab.append(cb, 'For sale now (L) and for rent (R)');
+  chips.replaceChildren(all, ...btns, lab);
+}
+function draw() {
+  const pts = [S]; let far = 0; const spread = [];
+  D.cats.forEach((c) => {
+    const G = groups[c.key], show = on.has(c.key);
+    if (show) G.g.addTo(map); else G.g.remove();
+    if (show && extras) G.x.addTo(map); else G.x.remove();
+    if (!show) return;
+    c.sales.forEach((r) => { pts.push([r.lat, r.lng]); far = Math.max(far, r.mi); });
+    if (extras) [...c.listings, ...c.rentals].forEach((r) => pts.push([r.lat, r.lng]));
+    if (c.sales.length) {
+      let w = 0; c.sales.forEach((a) => c.sales.forEach((b) => { w = Math.max(w, mi([a.lat, a.lng], [b.lat, b.lng])); }));
+      const ds = c.sales.map((r) => r.mi);
+      spread.push(`<b style="color:${G.col}">${esc(c.label)}</b>: ${c.sales.length} sale${c.sales.length > 1 ? 's' : ''}, ${f2(Math.min(...ds))} to ${f2(Math.max(...ds))} mi from the subject; the two farthest apart are ${f2(w)} mi apart`
+        + (c.listings.length || c.rentals.length ? `; ${c.listings.length} for sale, ${c.rentals.length} for rent` : ''));
+    }
+  });
+  rings.clearLayers();
+  const ringCol = getComputedStyle(document.documentElement).getPropertyValue('--muted').trim() || '#64748b';
+  const shown = pts.slice(1), kx = 69.17 * Math.cos(S[0] * Math.PI / 180);
+  const dy = shown.reduce((t, q) => t + (q[0] - S[0]) * 69.05, 0), dx = shown.reduce((t, q) => t + (q[1] - S[1]) * kx, 0), len = Math.hypot(dx, dy) || 1;
+  const a = Math.atan2(dy, dx) + 0.6, uy = shown.length ? Math.sin(a) : 1, ux = shown.length ? Math.cos(a) : 0;     // beside the comps, not on them
+  labs = [];
+  RINGS.filter((d, i) => i === 0 || d <= far * 1.15).forEach((d) => {
+    rings.addLayer(L.circle(S, {radius: d * 1609.34, color: ringCol, weight: 1.5, opacity: 0.9, dashArray: '6 6', fill: false, interactive: false}));
+    const m = L.marker([S[0] + uy * d / 69.05, S[1] + ux * d / kx], {interactive: false,
+      icon: L.divIcon({className: 'pinicon', html: `<span class="ringlab">${d} mi</span>`, iconSize: [44, 16], iconAnchor: [22, 8]})});
+    rings.addLayer(m); labs.push({m, d});
+  });
+  map.fitBounds(L.latLngBounds(pts).pad(0.12), {maxZoom: 16}); ringLabels();
+  document.getElementById('spread').innerHTML = spread.map((s) => `<li>${s}</li>`).join('');
+  const tb = document.getElementById('rows'); tb.replaceChildren();
+  D.cats.filter((c) => on.has(c.key)).forEach((c) => c.sales.forEach((r) => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td><span class="cm-n sm" style="background:${groups[c.key].col}">${r.n}</span></td><td>${esc(c.label)}</td><td>${link(r)}</td><td>${esc(r.date)}</td>`
+      + `<td class="num">${money(r.price)}</td><td class="num">${f2(r.mi)}</td><td class="num">${r.near ? (r.near.d < SAME ? 'same site' : f2(r.near.d)) + ' (#' + r.near.n + ')' : ''}</td>`;
+    tr.onclick = (e) => { if (e.target.closest('a')) return; const m = markers[c.key + r.n]; map.setView(m.getLatLng(), Math.max(map.getZoom(), 15)); m.openPopup(); };
+    tb.append(tr);
+  }));
+  chipRow();
+}
+draw();
+"""
+
+
+def comps_file(pin):
+    f = os.path.join(HUB, "comps", f"{pin}.json")
+    if not (pin.isdigit() and os.path.isfile(f)): raise FileNotFoundError(f"comps for {pin}")
+    return json.load(open(f, encoding="utf-8"))
+
+
+def map_cats(c):
+    """the comp categories that can go on a map: each product's sales, and its live listings and rentals"""
+    xy = lambda r: r.get("lat") is not None and r.get("lng") is not None
+    cats = []
+    for g in c["products"]:
+        if "error" in g or not g.get("comps"): continue
+        cats.append(dict(key=g["product"], label=g["label"],
+                         sales=[dict(n=i, addr=r["addr"] or r["pin"], link=r["link"], lat=r["lat"], lng=r["lng"], date=r["date"], price=r["price"], mi=r["mi"],
+                                     sf=r.get("sf"), lot=r.get("lot"), adjusted=r.get("adjusted")) for i, r in enumerate(g["comps"], 1) if xy(r)],
+                         listings=[dict(addr=r["addr"], link=r.get("link"), lat=r["lat"], lng=r["lng"], price=r.get("price"), sf=r.get("sf"))
+                                   for r in (g.get("listings") or {}).get("rows") or [] if xy(r)],
+                         rentals=[dict(addr=r["addr"], link=r.get("url"), lat=r["lat"], lng=r["lng"], rent=r.get("rent"), sf=r.get("sf"))
+                                  for r in (g.get("rents") or {}).get("rows") or [] if xy(r)]))
+    return cats
+
+
+def map_page(pin, start=None):
+    c = comps_file(pin); cats = map_cats(c)
+    if c.get("lat") is None or not cats: raise FileNotFoundError(f"no comps with coordinates for {pin}")
+    start = start if start in {k["key"] for k in cats} else None
+    body = (LEAFLET + MAP_CSS + f'<p class="meta"><a href="/doc/hub/comps/{pin}.md">Back to the comps</a><a href="/deal/{pin}">Back to the deal</a></p>'
+            f'<h1>Comps map · {html.escape(c["address"] or pin)}</h1>'
+            "<p class=\"lede\">The star is the subject. Each number is the comp's row in its table on the comps page; the dashed rings are "
+            "distances from the subject. Click a comp, on the map or in the list, to draw its line to the subject and see the nearest other comp.</p>"
+            '<div class="chips" id="chips" role="group" aria-label="Comp categories"></div><ul class="spread" id="spread"></ul><div id="map"></div>'
+            '<div class="tablewrap"><table class="cm"><thead><tr><th>#</th><th>Category</th><th>Sale</th><th>Sold</th><th class="num">Price</th>'
+            '<th class="num">Mi from subject</th><th class="num">Nearest comp, mi</th></tr></thead><tbody id="rows"></tbody></table></div>')
+    data = dict(address=c["address"] or pin, lat=c["lat"], lng=c["lng"], start=start, cats=cats)
+    return page(f"Comps map · {c['address'] or pin} · Deal Pipeline", body, f"<script>const D = {embed(data)};{MAP_JS}</script>")
+
+
+def comps_links(pin):
+    """for the comps page: a map link per category, on top and under each category's heading"""
+    try: cats = map_cats(comps_file(pin))
+    except FileNotFoundError: return "", ""
+    if not cats: return "", ""
+    nav = ('<nav class="docs" aria-label="Comps on a map">On a map: ' + " · ".join(f'<a href="/map/{pin}?p={k["key"]}">{html.escape(k["label"])}</a>' for k in cats)
+           + f' · <a href="/map/{pin}">All categories</a></nav>')
+    after = ("const ML = " + embed({k["label"]: f"/map/{pin}?p={k['key']}" for k in cats}) + ";"
+             " document.querySelectorAll('#md h2').forEach((h) => { const u = ML[h.textContent.trim()]; if (!u) return;"
+             " const p = document.createElement('p'); const a = document.createElement('a'); a.href = u; a.textContent = 'See these comps on a map'; p.append(a); h.after(p); });")
+    return nav, after
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -362,6 +546,7 @@ class Handler(BaseHTTPRequestHandler):
                 with LOCK: self.reply(board_page())
             elif p.startswith("/deal/"): self.reply(deal_page(p[6:].strip("/")))
             elif p.startswith("/doc/"): self.reply(doc_page(p[5:]))
+            elif p.startswith("/map/"): self.reply(map_page(p[5:].strip("/"), parse_qs(urlparse(self.path).query).get("p", [None])[0]))
             elif p == "/board.json":
                 with LOCK: self.reply(json.dumps(P.build()[0], default=str), "application/json")
             else: raise FileNotFoundError(p)
