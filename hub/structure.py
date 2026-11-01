@@ -85,6 +85,14 @@ def menu(L, key):
         saved = max(0, r["months"] - C["rehab_months"] - C["months"]["sale"])
         return r["net"] + land_draw(P) * rc * saved / 12 + P * C["tax"] * saved / 12 - r.get("interim_rent", 0)
 
+    def b_cost(P):  # B's all-in cost: the seller's note in place of the hard-money land draw and its points
+        r = fn(L, P, "base")
+        return r["cost"] - land_draw(P) * (rc * r["months"] / 12 + pts) + P * (1 - O["note_down"]) * O["note_rate"] * r["months"] / 12
+
+    def c_cost(P):  # C's all-in cost: no land interest or tax before closing
+        r = fn(L, P, "base"); saved = max(0, r["months"] - C["rehab_months"] - C["months"]["sale"])
+        return r["cost"] - land_draw(P) * rc * saved / 12 - P * C["tax"] * saved / 12
+
     mx = U.max_prices(L, fn, "base"); ceiling, opening = mx["ceiling"], mx["rule_65"]
     ex = U.build_exception(L, fn) if key.startswith("build") and r0["kind"] == "sell" else None
     if ex and ex["ceiling"] and ex["ceiling"] > (ceiling or 0):      # the new-build exception pays more than the 70% rule allows
@@ -95,7 +103,7 @@ def menu(L, key):
     def match(f, target):   # the price at which structure f earns what A earns at its own price
         return U.solve(lambda P: f(P) - target, lo=0, hi=3 * ceiling)
     out = dict(strategy=r0["name"], plan=r0["plan"], ceiling=ceiling, opening=steps["open"], months=r0["months"], entitlement_months=ent,
-               rule_70=mx["rule_70"], rule_65=mx["rule_65"], profit_bar=mx.get("profit_bar"), likely=L.likely, exception=ex, options=[])
+               rule_70=mx["rule_70"], rule_65=mx["rule_65"], profit_bar=mx.get("profit_bar"), net_250k=mx.get("net_250k"), likely=L.likely, exception=ex, options=[])
     A = {k: v for k, v in steps.items()}
     B = {k: match(b_net, net(v)) for k, v in steps.items()}
     Cp = {k: match(c_net, net(v)) for k, v in steps.items()}
@@ -108,21 +116,28 @@ def menu(L, key):
         mxp = prices["max"]; r = fn(L, mxp, "base")
         if code == "A":
             ours = dict(net=r["net"], roc=r["roc"], cash_in=r["cash_in"])
+            own = dict(financing=f"Hard-money or construction loan, {round(100 * K['construction_ltc'])}% of cost", cost=r["cost"], net=r["net"])
             s_close = seller_net(mxp); s_total = s_close; when = f"{O['clean_close_days']} days"
         elif code == "B":
             note = mxp * (1 - O["note_down"]); interest = note * O["note_rate"] * r["months"] / 12
             # the seller's deed of trust holds first position, so a hard-money lender will not fund behind it: the work is your cash or private money
             work = r["cost"] - r["interest"] - mxp * (1 + C["closing"])
-            ours = dict(net=round(b_net(mxp)), roc=round(100 * b_net(mxp) / r["cost"], 1), cash_in=round(mxp * (O["note_down"] + C["closing"]) + work))
+            ours = dict(net=round(b_net(mxp)), roc=round(100 * b_net(mxp) / b_cost(mxp), 1), cash_in=round(mxp * (O["note_down"] + C["closing"]) + work))
+            own = dict(financing=f"{round(100 * O['note_down'])}% down; the seller carries the land at {round(100 * O['note_rate'], 1)}% interest-only; "
+                                 "the work on your cash or private money", cost=b_cost(mxp), net=b_net(mxp))
             s_close = mxp * O["note_down"] - U.reet(mxp) - mxp * O["seller_closing"]; s_total = seller_net(mxp) + interest
             when = f"{round(100 * O['note_down'])}% at closing, the rest as lots and the house sell (by month {r['months'] + 6}), plus {U.money(interest)} interest"
         else:
             fee = mxp * O["option_fee"]
             at_risk = sum(v for k, v in r["lines"].items() if "plat" in k.lower() or "design" in k.lower())   # spent before you own it
-            ours = dict(net=round(c_net(mxp)), roc=round(100 * c_net(mxp) / r["cost"], 1), cash_in=round(fee + at_risk))
+            ours = dict(net=round(c_net(mxp)), roc=round(100 * c_net(mxp) / c_cost(mxp), 1), cash_in=round(fee + at_risk))
+            own = dict(financing=f"Option: no land interest or tax until closing at about month {ent}; hard-money loan from closing; no rent before closing",
+                       cost=c_cost(mxp), net=c_net(mxp))
             s_close = seller_net(mxp); s_total = s_close
             when = f"{U.money(fee)} option fee now, the balance at about month {ent}; keeps the house and its rent until then"
-        out["options"].append(dict(code=code, terms=terms, open=round(prices["open"] or 0, -3), max=round(mxp, -3), ours=ours,
+        own.update(cost=round(own["cost"]), net=round(own["net"]), roc=round(100 * own["net"] / own["cost"], 1),
+                   share=round(100 * own["cost"] / r["gross"], 1), months=r["months"])
+        out["options"].append(dict(code=code, terms=terms, open=round(prices["open"] or 0, -3), max=round(mxp, -3), ours=ours, own=own,
                                    seller_at_close=round(s_close), seller_total=round(s_total), seller_when=when))
     return out
 
@@ -151,6 +166,11 @@ def structure(pin, key=None):
         key = max(sells, key=lambda s: (top(s), s["cases"]["base"]["net"]))["key"]
     hist = history(pin); offer = menu(L, key)
     if offer: offer["market"], offer["values"] = market_value(pin)
+    # the underwriting page shows the offers, each with its own financing, so the page and the offer agree
+    uw["offers"] = dict(strategy=offer["strategy"], exception=bool(offer.get("exception")),
+                        options=[dict(code=x["code"], price=x["max"], **x["own"]) for x in offer["options"]]) if offer else None
+    json.dump(uw, open(os.path.join(HUB, "underwrite", f"{pin}.json"), "w"), indent=1, default=str)
+    open(os.path.join(HUB, "underwrite", f"{pin}.md"), "w", encoding="utf-8").write(U.markdown(uw))
     deal = dict(pin=pin, address=uw["address"], city=uw["city"], zone=uw["zone"], stage="offer drafted", updated=time.strftime("%Y-%m-%d"),
                 screen_call=sc["call"], profile=profile(pin, sc, hist), offer=offer, stacks=STACKS,
                 contingencies=["Feasibility (survey, plat pre-application, arborist, geotech, sewer and utility availability)",
@@ -179,12 +199,13 @@ def markdown(dl):
     L += [f"- Loan: {p['likely_loan']}."] + [f"- {s[0].upper() + s[1:]}." for s in p["signs"]]
     L += ["- Talk about what the owner wants (timing, a place to go, income, less hassle); never press on hardship. If the property is in foreclosure, stop: RCW 61.34 applies.", ""]
     L += [x for x in ["## Your ceiling", "", f"Plan: **{o['strategy']}**. {o['plan']}.", "",
-          f"- 70% rule: {m(o['rule_70'])}; 65% rule: {m(o['rule_65'])}; profit bar ($250k or 20% on cost): {m(o['profit_bar'])}",
+          f"- 70% rule: {m(o['rule_70'])}; 65% rule: {m(o['rule_65'])}; 20% on cost: {m(o['profit_bar'])}; "
+          + (f"the $250k net target holds up to {m(o['net_250k'])}" if o.get("net_250k") else "net stays under the $250k target at any price (allowed: the target is not a bar)"),
           (f"- **New-build exception (SOP 3):** {'the 70% rule allows only ' + m(o['rule_70']) if o['rule_70'] else 'no price passes the 70% rule'}, "
            "but this lot passes all three exception tests: a strong location, the higher "
            f"margin and less development risk ({'; '.join(o['exception']['why'])}). The ceiling is the highest price that keeps all three. "
            "It needs your sign-off (bucket Close) before an offer." if o.get("exception") else None),
-          f"- **Ceiling {m(o['ceiling'])}** ({'the new-build exception' if o.get('exception') else 'the lower of the 70% rule and the profit bar'}). Open at {m(o['opening'])}. "
+          f"- **Ceiling {m(o['ceiling'])}** ({'the new-build exception' if o.get('exception') else 'the lower of the 70% rule and 20% on cost'}). Open at {m(o['opening'])}. "
           + (f"Market value {m(mv)}: the middle of {vals}." if vals else f"Likely market price {m(mv)}."),
           "- " + (f"The best offer ({best['code']} at {m(best['max'])}) is {int(100 * best['max'] / mv)}% of market value: an offer that far under market rarely lands. "
                   "Put it on Watch with a follow-up date rather than offering."

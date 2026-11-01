@@ -290,10 +290,10 @@ def max_prices(L, fn, case):
     out["rule_70"] = solve(lambda p: K["rule70_high"] * r(p)["gross"] - r(p)["cost"])
     out["rule_65"] = solve(lambda p: K["rule70_low"] * r(p)["gross"] - r(p)["cost"])
     if r(L.price)["kind"] == "sell":
-        out["net_250k"] = solve(lambda p: r(p)["net"] - K["profit_min_net"])
+        out["net_250k"] = solve(lambda p: r(p)["net"] - K["profit_min_net"])        # the $250k target, shown beside the bar
         out["roc_20"] = solve(lambda p: r(p)["net"] - K["profit_min_roc"] * r(p)["cost"])
-        bars = [x for x in (out["net_250k"], out["roc_20"]) if x is not None]
-        out["profit_bar"] = max(bars) if bars else None        # either bar passes the deal ($250k OR 20%)
+        need = [out["roc_20"]] + ([out["net_250k"]] if K["profit_net_required"] else [])
+        out["profit_bar"] = None if None in need else min(need)      # 20% on cost is required; $250k only when profit_net_required
         caps = [x for x in (out["rule_70"], out["profit_bar"]) if x is not None]
         out["ceiling"] = min(caps) if len(caps) == 2 else None
     else:
@@ -323,7 +323,7 @@ def build_exception(L, fn):
 def underwrite(pin, price=None):
     L = Lot(pin, price)
     out = dict(pin=pin, address=L.address, city=L.city, zone=L.zone, lot=L.lot, price=L.price, likely=L.likely, rates=L.rate_note,
-               criteria={k: K[k] for k in ("profit_min_net", "profit_min_roc", "rule70_low", "rule70_high", "keeper_cushion_mo", "construction_ltc",
+               criteria={k: K[k] for k in ("profit_min_net", "profit_min_roc", "profit_net_required", "rule70_low", "rule70_high", "keeper_cushion_mo", "construction_ltc",
                                            "construction_ltv", "hold_ltv", "hold_dscr")},
                cases={k: v["label"] for k, v in CASES.items()}, strategies=[], notes=[])
     if L.mur: out["notes"].append(f"{L.zone} expects apartments or stacked flats at its minimum density, with affordable units; the townhome strategies here are a floor, and multifamily underwriting is not built yet")
@@ -373,7 +373,9 @@ def markdown(o):
     cr = o["criteria"]
     L = [f"# Underwriting · {o['address']}, {o['city']}", "",
          f"PIN {o['pin']} · zone {o['zone']} · lot {o['lot']:,} sf · priced at {m(o['price'])} (likely price {m(o['likely'])}) · rates: {o['rates']}", "",
-         f"Bars: net {m(cr['profit_min_net'])} or {round(100 * cr['profit_min_roc'])}% on cost for sales; purchase plus all work at most "
+         (f"Bars: at least {round(100 * cr['profit_min_roc'])}% on cost and net {m(cr['profit_min_net'])} for sales; " if cr.get("profit_net_required") else
+          f"Bars: at least {round(100 * cr['profit_min_roc'])}% on cost for sales (net {m(cr['profit_min_net'])} is a target, not a requirement); ")
+         + "purchase plus all work at most "
          f"{round(100 * cr['rule70_low'])}-{round(100 * cr['rule70_high'])}% of finished value; rentals keep rent above payment, tax, insurance and "
          f"{m(cr['keeper_cushion_mo'])} a month, on a hold loan of {round(100 * cr['hold_ltv'])}% of value at {cr['hold_dscr']}x debt-service cover.", ""]
     L += [f"- {n}" for n in o["notes"]] + ([""] if o["notes"] else [])
@@ -389,14 +391,24 @@ def markdown(o):
                      f"{m(ob['hold']['cash_flow'])}/mo, {m(ob['hold']['cash_left_in'])} left in | {m(st['hold']['cash_flow'])}/mo, {m(st['hold']['cash_left_in'])} left in |")
         else:
             L.append(f"| {b['name']} | {m(b['gross'])} | {m(b['cost'])} | costs you **{m(b['cost_to_live'])}/mo** to live there | | {m(b['cash_in'])} | {b['months']} | | {m(st['cost_to_live'])}/mo |")
-    L += ["", "## The most you can pay", "", "| Strategy | 70% rule | 65% rule | $250k net | 20% on cost | Ceiling (base) | Ceiling (owner-builder) |", "| --- | --- | --- | --- | --- | --- | --- |"]
+    L += ["", "## The most you can pay", "", "| Strategy | 70% rule | 65% rule | $250k net (target) | 20% on cost | Ceiling (base) | Ceiling (owner-builder) |", "| --- | --- | --- | --- | --- | --- | --- |"]
     n = lambda v: m(v) if v is not None else "fails at any price"
     for s in o["strategies"]:
         b, x, xo = s["cases"]["base"], s["max"]["base"], s["max"]["owner"]
         L.append(f"| {label(b)} | {n(x['rule_70'])} | {n(x['rule_65'])} | {n(x.get('net_250k')) if b['kind'] == 'sell' else ''} | {n(x.get('roc_20')) if b['kind'] == 'sell' else ''} | "
                  f"**{n(x['ceiling'])}** | {n(xo['ceiling'])} |")
-    L += ["", "Ceiling = the lower of the 70% rule and the profit bar ($250k net or 20% on cost, whichever allows more); for rentals, the 70% rule. "
+    L += ["", "Ceiling = the lower of the 70% rule and 20% on cost" + (" and $250k net" if cr.get("profit_net_required") else
+          "; the $250k column is the most you can pay and still net the $250k target, which is not required") + ". For rentals, the 70% rule. "
           "Open at or below the 65% figure; a price above the ceiling fails the criteria: re-price it or walk.", ""]
+    if o.get("offers"):       # written by hub.structure once the offer menu is priced
+        f = o["offers"]
+        L += ["## The offers, each with its own financing", "",
+              f"Plan: {f['strategy']}. Each offer is underwritten at its own price with its own financing. B and C can pay more than the ceiling "
+              "above, which assumes a hard-money loan, because cheaper money leaves the same profit"
+              + (" (priced under the new-build exception, so the 70% test is not the limit)" if f.get("exception") else "") + ".", "",
+              "| Offer | Price | Financing | All-in cost | Net profit | On cost | All-in cost / finished value | Months |", "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+        L += [f"| **{x['code']}** | {m(x['price'])} | {x['financing']} | {m(x['cost'])} | **{m(x['net'])}** | {x['roc']}% | {x['share']}% | {x['months']} |" for x in f["options"]]
+        L.append("")
     for s in o["strategies"]:
         b = s["cases"]["base"]
         L += [f"### {b['name']}", "", b["plan"] + ".", "", "| Cost line | Amount |", "| --- | --- |"]

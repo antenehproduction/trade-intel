@@ -15,8 +15,9 @@ DOC_URL = "https://claude.ai/artifact/YVYu7RHbry5cQi9eF6G1Ck"
 UA = {"User-Agent": "kc-trade-intel/1.0 (deal research; public records)"}
 
 CRITERIA = {
-    "profit_min_net": 250_000,        # build-to-sell, split-and-sell
-    "profit_min_roc": 0.20,
+    "profit_min_roc": 0.20,           # sales must earn at least 20% on cost (owner, 2026-11-01: a must)
+    "profit_min_net": 250_000,        # a target, not a bar: below it is fine depending on the project (owner, 2026-11-01)
+    "profit_net_required": False,     # True makes $250k net a bar again, on top of the 20%
     "rule70_low": 0.65,               # purchase + all work at most 65-70% of finished value (owner, 2026-10-26)
     "rule70_high": 0.70,
     "keeper_cushion_mo": 500,         # rent covers payment + tax + insurance + $500

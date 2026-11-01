@@ -104,14 +104,17 @@ and sell all the lots, and build to sell (no demolition, no interim rent). Each 
 (values -10%, hard cost +$30/sf, permits +6 months, rates +1 point). Writes `data/hub/underwrite/<pin>.json` and `.md` with:
 
 - net profit, profit on cost, your cash in and months for sales; cash flow, debt-service cover, cash left in and the keeper test for rentals;
-- the most you can pay under the 70% and 65% rules, at $250k net and at 20% on cost, and the ceiling (the lower of the 70% rule and the profit bar);
+- the most you can pay under the 70% and 65% rules, at 20% on cost and at the $250k net target, and the ceiling (the lower of the 70% rule
+  and 20% on cost: 20% is required, $250k is a target, not a bar; owner, 2026-11-01; `profit_net_required` in `CRITERIA` makes it a bar again);
+- once `hub.structure` has priced the offer menu, offers A, B and C, each underwritten at its own price with its own financing (B's seller
+  note, C's option with no land carry before closing), so B and C can sit above the hard-money ceiling and still meet the bars;
 - every cost line, and a sensitivity grid of purchase price against finished values plus hard cost ±$30/sf.
 
 **New-build exception to the 70% rule** (`BUILD_EXCEPTION` in `config.py`; owner, 2026-10-27). Build costs alone often pass 70% of resale,
 so a build-to-sell plan may skip the 70% rule, but only when all three tests hold:
 
 - **Location:** new townhomes nearby resell at $550/sf or more, or a Link station is within half a mile;
-- **Higher margin:** at the price, $250k net **and** 25% on cost (the usual bar is $250k or 20%);
+- **Higher margin:** at the price, $250k net **and** 25% on cost (the usual bar is 20% on cost);
 - **Less development risk:** no loss in the stress case, and no slope, wetland, flood, missing-sewer or unmodelled-zone flag.
 
 The exception price is the highest that keeps all three (open at 90% of it). The underwriting lists the tests for every build plan; the
@@ -132,7 +135,7 @@ Needs the lot's screen, comps and underwriting. Writes the deal record `data/hub
 
 - **Seller profile** from public records only: every recorded transfer (date, price, deed type, reason; never names or mailing addresses),
   years held, what the records say about a loan, and neutral signs such as long tenure, an estate transfer or deferred upkeep.
-- **Ceiling**: the lower of the 70% rule and the profit bar; open at the 65% rule.
+- **Ceiling**: the lower of the 70% rule and 20% on cost; open at the 65% rule.
 - **Offer menu**: A clean price, fast close; B seller carries a note (10% down, interest-only, lots released at 110%); C option to buy, closing
   when the plat records. B and C cost you less to carry, so each is priced to earn exactly what A earns at the same step; the seller picks speed or price.
   Each shows what the seller nets at closing and in total, after excise tax and their closing costs.
