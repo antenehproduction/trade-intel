@@ -13,6 +13,7 @@ Criteria come from config.CRITERIA, costs from config.COSTS, rates from FRED on 
 import argparse, json, math, os, re
 
 from .config import BUILD_EXCEPTION as X, CRITERIA as K, COSTS as C, HUB
+from .rules import SHO_NR
 from .rates import rates
 
 CASES = {"base": dict(label="Base (hired builder)", hard=K["hard_cost_hired_sf"], vadj=1.0, extra=0, radd=0.0),
@@ -71,6 +72,7 @@ class Lot:
         self.cond, self.yb, self.oil = f.get("condition") or 3, f.get("year_built") or 1950, f.get("oil_heat")
         self.likely = sc["quick"].get("likely_price"); self.price = price or self.likely
         self.homes = r["homes"] if isinstance(r["homes"], int) else int((re.search(r"\d+", str(r["homes"])) or [4])[0])
+        if str(r["homes"]).startswith("no maximum"): self.homes = 10_000        # Shoreline NR1: no cap; homes_on (bulk) decides
         self.mur = (self.zone or "").upper().startswith("MUR")
         self.split = r.get("split_lots") or 1
         self.frontages = 2 if sc.get("site", {}).get("corner") else 1
@@ -111,8 +113,16 @@ class Lot:
 
     def homes_on(self, area, unit_sf):
         """homes a parent lot takes. Seattle NR: density (1 per 1,250 sf, at least 4) and floor area (FAR 1.6), whichever is less.
-        Shoreline MUR: no density cap; three-storey townhomes on 55% of the lot, and never below the zone minimum"""
+        Shoreline NR (SMC 20.50.020, no FAR): its own count per lot or per sq ft, the transit figures within 1/2 mile of Link; NR1 has no
+        maximum, so three-storey townhomes on half the lot (its hardscape cap). Shoreline MUR: no density cap; three-storey townhomes on
+        55% of the lot, and never below the zone minimum"""
         if self.mur: return max(math.ceil(self.homes * area / self.lot), int(0.55 * area // (unit_sf / 3)))
+        z = (self.zone or "").upper()
+        if self.city == "Shoreline" and z in SHO_NR:
+            per, sf, tper, tsf = SHO_NR[z][:4]
+            if per is None: return int(0.5 * area // (unit_sf / 3))
+            if tper and self.link_ft is not None and self.link_ft <= 2640: per, sf = tper, tsf
+            return max(per, int(area // sf))
         return max(0, min(max(int(area // 1250), 4), int(1.6 * area // unit_sf)))
 
     def cons_rate(self, case): return self.prime + C["spread"]["construction_over_prime"] + CASES[case]["radd"]

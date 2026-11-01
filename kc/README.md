@@ -231,3 +231,20 @@ within 1–1.5 mi, adjusted for lot size.
 
 **On the map:** diamonds colored by tier and a folding card with the best lots first. Opening a property shows its 70%
 box, and lots on the Not-interested list drop out.
+
+## Slim page and zoning on the card (Unified Deal Map, build step 3; 2026-11-01)
+
+The published page had grown to 15.8 MB against the 16 MB page limit, and it has been edited in claude.ai chats since these
+scripts assembled it, so the published version is the source. `kc_slim_map.py <published index.html> <out dir>` moves its data
+next to the page as gzip text: the sites, the Shoreline basemap and the county table (`d/p`, `d/b`, `d/kc`.gz.txt) load first,
+then the app script (now `<script type="text/plain" id="app">`) runs; the eight layers (`l/*.gz.txt`) load in `loadLayers()`.
+Every piece is checked to round-trip, and only seven lines of app code change. The page is 264 KB.
+
+`kc_map_zoning.py <index.html>` adds the parcel card's **Zoning & units allowed** section. It loads ArchDraw's zoning data
+(`z/zoning-matrix.js`, `z/middle-housing.js`, `z/wa-statewide.js`, from the ArchDraw repo) with the first card and counts the
+homes with `effectiveZoning()` from the Assessor zone, the lot area and the distance to Link (`s/fit` `lrt`; Seattle's transit
+count applies within 1/4 mile, Shoreline's within 1/2 mile). RapidRide stops and critical areas are not measured on the card;
+the screen card measures critical areas.
+
+Check: on the 780 screened lots (one has no Assessor record) the card's count matched the deal system's for 778; one Seattle
+LR3 lot is in a zone neither models, and one lot sits on the 1/4-mile line (Link 1,346 ft on the map, 1,290 ft on the screen).
