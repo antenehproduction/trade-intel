@@ -257,6 +257,7 @@ python -m hub.pipeline board
 | `pipeline.py` | Deal records from lead to closing: stages, decisions, tasks, documents, next step; map and batch imports; the board |
 | `board_server.py` | The pipeline board in your own browser (127.0.0.1:8770), with each deal's record and documents |
 | `js_parity.py`, `js_parity_run.js` | Checks ArchDraw's `lib/underwrite.js` (the underwriting in JavaScript, for the map) against this Python on every lot with an offer: `python -m hub.js_parity --archdraw <ArchDraw repo>` (needs node). Run it after any change to `underwrite.py`, `structure.py`'s menu or the costs in `config.py`, and port the change. `--fixture <file>` writes the small anonymised fixture ArchDraw's own test uses |
+| `js_comps_data.py`, `js_comps_parity.py`, `js_comps_run.js` | The comps in JavaScript for the map: `python -m hub.js_comps_data <dir>` packs the sales, the Assessor facts for the target ZIPs, the studied lots' comps and the HUD rents; `python -m hub.js_comps_parity --archdraw <ArchDraw repo>` runs ArchDraw's `lib/comps.js` on every studied lot and compares it with `data/hub/comps` (`--pins` for a few). Rerun both after a change to `comps.py` or a new `sales.pkl` |
 
 ## Data sources (all public, no login)
 
