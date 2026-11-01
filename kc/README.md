@@ -248,3 +248,19 @@ the screen card measures critical areas.
 
 Check: on the 780 screened lots (one has no Assessor record) the card's count matched the deal system's for 778; one Seattle
 LR3 lot is in a zone neither models, and one lot sits on the 1/4-mile line (Link 1,346 ft on the map, 1,290 ft on the screen).
+
+## Comps, best use and offers on the card (build steps 5 and 6; 2026-11-01)
+
+`hub.js_comps_data <dir>` packs what the card needs into `m/`: King County sales, the Assessor facts for the target ZIPs, the
+studied lots' comps, HUD rents, the screened lots' screen cards and the day's rates with the ZIP sale ratios. The engines are
+ArchDraw's `lib/comps.js`, `lib/underwrite.js` and `data/cost-settings.js` (published as `e/`), checked against this kit's Python
+by `hub.js_comps_parity` and `hub.js_parity`.
+
+`kc_map_comps.py` adds the **Comps** section (saved comps for studied lots, computed for any other lot in the target ZIPs, each
+product's comps drawn on the map). `kc_map_bestuse.py` adds **Best use & offers**: every plan ranked by the most you can pay, the
+best plan's offers A, B and C with seller nets and percent of market value, and a button that saves those numbers onto your deal
+record (`u` on the entry in your private store). Screened lots are underwritten from their screen card, as the deal system does;
+others from the Assessor facts, the zoning data and the site fit at the likely price. **Cost settings** opens a panel with both
+cost models; your changes are kept in your private store (`cost-settings` in `data/users/<you>`) or, signed out, this browser.
+
+Check: through the card's own code, all 578 lots with an offer get the deal system's plan, ceiling, offers A/B/C and seller net.
