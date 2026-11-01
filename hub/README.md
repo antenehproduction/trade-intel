@@ -256,6 +256,7 @@ python -m hub.pipeline board
 | `contracts.py`, `contract_library.json` | Offer package and letter of intent per deal; the documents, clause bank, checklists and Washington rules (SOP 5) |
 | `pipeline.py` | Deal records from lead to closing: stages, decisions, tasks, documents, next step; map and batch imports; the board |
 | `board_server.py` | The pipeline board in your own browser (127.0.0.1:8770), with each deal's record and documents |
+| `js_parity.py`, `js_parity_run.js` | Checks ArchDraw's `lib/underwrite.js` (the underwriting in JavaScript, for the map) against this Python on every lot with an offer: `python -m hub.js_parity --archdraw <ArchDraw repo>` (needs node). Run it after any change to `underwrite.py`, `structure.py`'s menu or the costs in `config.py`, and port the change. `--fixture <file>` writes the small anonymised fixture ArchDraw's own test uses |
 
 ## Data sources (all public, no login)
 
