@@ -281,3 +281,14 @@ The mail batch is not built: it waits for an attorney's check on mail campaigns 
 
 The patch also lets the parcel card's sections shrink to the sidebar (the comps table widened the whole card in a narrow window)
 and dates the saved numbers by the local day.
+
+## The deal board inside the map (build step 8; 2026-11-01)
+
+`kc_map_board.py <index.html>` (after `kc_map_crm.py`) adds the **Deal board**, a second page over the map opened from the button
+under the header stats. It reads the same deal records as the parcel cards and the Today card, so there is no separate data entry:
+tiles for active deals, deals due this week, offers sent and touches this week; the funnel by stage (side stages after a break,
+"not interested" counting only saved deals set aside); offers and touches per week over the last 12 weeks, with the weeks as a
+table; the deals due in the next 7 days and overdue; and every deal in one table, filtered by stage from the funnel or the chips.
+A deal opens its parcel on the map. The chart hue is the dataviz reference blue, checked against the page's light and dark panels.
+
+The deal system's own board (`hub/board_server.py`) stays as the deal system's view of its studied lots.
