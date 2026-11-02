@@ -264,3 +264,20 @@ others from the Assessor facts, the zoning data and the site fit at the likely p
 cost models; your changes are kept in your private store (`cost-settings` in `data/users/<you>`) or, signed out, this browser.
 
 Check: through the card's own code, all 578 lots with an offer get the deal system's plan, ceiling, offers A/B/C and seller net.
+
+## The CRM on the map (build step 7; 2026-11-01)
+
+`kc_map_crm.py <index.html>` gives every saved deal a **Pipeline** section under the deal bar: the stages (lead, screen, outreach,
+offer, contract and due diligence, closing, owned; side stages watch, lost and not interested), a checklist at each step, the lead
+source, the screen call (pursue, watch or reject), a touch log (date, channel, outcome, note), the offers sent and the next
+follow-up date. Ticks the record answers itself are filled in (numbers saved, an offer logged, a talk logged). Logging a touch
+sets the next follow-up a week out, an offer within 3 days; "asked not to be contacted" turns follow-ups off. It is all kept on
+the deal's entry in your private store as `k` (see the comment above `STAGES` in the page); "not interested" is the rejection the
+searches already use, and a deal set aside keeps its record so Undo brings it back. The **Today** card lists follow-ups due today
+and overdue, active deals with no follow-up date, and the weekly scorecard (touches, days with outreach, offers sent against the
+target of 2–3). My deals shows each deal's stage, and its CSV carries the stage, source, touches, follow-up and offers.
+
+The mail batch is not built: it waits for an attorney's check on mail campaigns that use owner names (RCW 42.56.070).
+
+The patch also lets the parcel card's sections shrink to the sidebar (the comps table widened the whole card in a narrow window)
+and dates the saved numbers by the local day.
