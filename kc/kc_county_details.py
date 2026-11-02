@@ -17,7 +17,7 @@ STG = "data/kc/county_stage/"
 CELL = 0.08
 ASSEMBLE = "--assemble" in sys.argv  # reuse data/kc/county_stage/ from an earlier run
 if not ASSEMBLE: shutil.rmtree(STG, ignore_errors=True)
-shutil.rmtree(OUT, ignore_errors=True)
+for d in ("c", "x"): shutil.rmtree(OUT + d, ignore_errors=True)   # only its own folders: s/, t/, m/ and r/ live here too
 for d in (STG, OUT + "c", OUT + "x"): os.makedirs(d, exist_ok=True)
 R = lambda f, **kw: pd.read_csv(SRC + f, dtype=str, encoding="latin-1", **kw)
 pinof = lambda df: df.Major.str.strip().str.zfill(6) + df.Minor.str.strip().str.zfill(4)
@@ -126,7 +126,11 @@ if not ASSEMBLE:
 
     # ---------- 3. sales (no names) ----------
     cols = ["Major", "Minor", "DocumentDate", "SalePrice", "SellerName", "BuyerName", "SaleInstrument", "SaleReason", "PropertyType"]
+    PEOPLE = set()      # individual buyers and sellers, kept in memory only: a permit description that is just one of these is left out
     for ch in pd.read_csv(SRC + "EXTR_RPSale.csv", dtype=str, encoding="latin-1", usecols=cols, chunksize=300_000):
+        for n in pd.concat([ch.SellerName, ch.BuyerName]).dropna().unique():
+            n = " ".join(n.upper().split())
+            if len(n) >= 8 and " " in n and not ENT.search(n) and not re.search(r"\d", n): PEOPLE.add(n)
         ch["pin"] = pinof(ch); ch = known(ch)
         d = pd.to_datetime(ch.DocumentDate, format="%m/%d/%Y", errors="coerce").dt.strftime("%Y-%m-%d")
         pr = pd.to_numeric(ch.SalePrice, errors="coerce").fillna(0).astype("int64")
@@ -138,11 +142,12 @@ if not ASSEMBLE:
     # ---------- 4. permits ----------
     det = R("EXTR_PermitDetailHistory_V.csv")
     det = det[det.PermitItem == "12"].drop_duplicates("PermitNbr").set_index("PermitNbr").ItemValue.str.replace("&amp;", "&").str.strip(" ,").to_dict()
+    pdesc = lambda d: "" if isinstance(d, str) and " ".join(d.upper().split()) in PEOPLE else d
     for ch in R("EXTR_PermitHistory_V.csv", chunksize=200_000):
         ch["pin"] = pinof(ch); ch = known(ch)
-        stage("perm", ((CELLOF[p], [p, [nb, str(t).strip(), str(dt)[:10], num(v), str(st).strip(), det.get(nb, "")]])
+        stage("perm", ((CELLOF[p], [p, [nb, str(t).strip(), str(dt)[:10], num(v), str(st).strip(), pdesc(det.get(nb, ""))]])
                        for p, nb, t, dt, v, st in zip(ch.pin, ch.PermitNbr, ch.PermitType, ch.IssueDate, ch.PermitVal, ch.PermitStatus)))
-    del det
+    del det, PEOPLE
     print("permits staged", flush=True)
 
     # ---------- 5. assessed values (latest bill year per account, summed per parcel) ----------
@@ -255,7 +260,7 @@ for l in open(STG + "index.jsonl", encoding="utf-8"):
     if len(buf) == PART: flush(buf, parts); parts += 1; buf = []
 if buf: flush(buf, parts); parts += 1
 json.dump({"words": list(XW), "parts": parts, "rows": n, "cols": INDEX_COLS, "flags": FLAGS,
-           "asof": "October 2026"}, open(OUT + "x/meta.json", "w"), separators=(",", ":"))
+           "asof": os.environ.get("KC_ASOF", "October 2026")}, open(OUT + "x/meta.json", "w"), separators=(",", ":"))
 gz = sum(s[0] for s in sizes)
 xs = sum(os.path.getsize(f) for f in glob.glob(OUT + "x/*"))
 print(f"cells {len(sizes)} | records {sum(s[3] for s in sizes)} | cells gz MB {gz / 1e6:.1f} (raw {sum(s[1] for s in sizes) / 1e6:.0f}) | "

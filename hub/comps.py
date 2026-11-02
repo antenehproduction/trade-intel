@@ -286,7 +286,7 @@ def rents_for(pin, product, s, zip_):
 
 
 # ---------- run ----------
-def comps(pin, products=None, args=None):
+def comps(pin, products=None, args=None, save=True):
     p = parcel(pin); lat = sum(q[1] for q in p["ring"]) / len(p["ring"]); lng = sum(q[0] for q in p["ring"]) / len(p["ring"])
     S = load_sales(lat, lng); fx = subject_facts(pin)
     screen_path = os.path.join(HUB, "screens", f"{pin}.json")
@@ -313,9 +313,10 @@ def comps(pin, products=None, args=None):
                 g["listings"] = listings_for(pin, prod, s, ages)
                 g["rents"] = rents_for(pin, prod, s, p["zip"])
         out["products"].append(g)
-    d = os.path.join(HUB, "comps"); os.makedirs(d, exist_ok=True)
-    json.dump(out, open(os.path.join(d, f"{pin}.json"), "w"), indent=1, default=str)
-    open(os.path.join(d, f"{pin}.md"), "w", encoding="utf-8").write(markdown(out))
+    if save:
+        d = os.path.join(HUB, "comps"); os.makedirs(d, exist_ok=True)
+        json.dump(out, open(os.path.join(d, f"{pin}.json"), "w"), indent=1, default=str)
+        open(os.path.join(d, f"{pin}.md"), "w", encoding="utf-8").write(markdown(out))
     return out
 
 

@@ -2,14 +2,19 @@
 and compare it with this kit's Python results (data/hub/comps/<pin>.json).
 
   python -m hub.js_comps_parity --archdraw <ArchDraw repo>          (needs node; writes the data tables with hub.js_comps_data)
+  python -m hub.js_comps_parity --archdraw <ArchDraw repo> --live 80   (the weekly refresh: 80 studied lots valued again in Python
+                                     on today's sales file, each at its own as-of date, nothing saved; saved results come from
+                                     the sales file of their day, so after a refresh they differ from the map for that reason alone)
 
 Each lot is valued as the Python valued it: the parcel's location (data/kc/county_parcels), its Assessor facts and
 neighborhood, the screen's zone, and the file's own as-of date. Per product the low / base / high values, the comps
 chosen and the land figures must agree; values within $1,000. Exit 1 on any difference."""
 import argparse, glob, json, os, subprocess, sys, tempfile
 import numpy as np
+import pandas as pd
 
 from .config import HUB
+from . import comps as C
 from .gis import parcel
 from .comps import subject_facts
 from . import js_comps_data as data
@@ -55,15 +60,22 @@ def compare(e, g):
 
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--archdraw", required=True); ap.add_argument("--pins", nargs="*"); a = ap.parse_args()
+    ap = argparse.ArgumentParser(); ap.add_argument("--archdraw", required=True); ap.add_argument("--pins", nargs="*"); ap.add_argument("--live", type=int)
+    a = ap.parse_args()
     tmp = tempfile.mkdtemp(prefix="js_comps_")
     json.dump(data.sales(), open(os.path.join(tmp, "sales.json"), "w"))
     from .config import HUD_SAFMR, HUD_SAFMR_SOURCE
     json.dump(dict(source=HUD_SAFMR_SOURCE, rents={z: {str(b): r for b, r in v.items()} for z, v in HUD_SAFMR.items()}), open(os.path.join(tmp, "hud.json"), "w"))
     exp, inputs = {}, []
-    for f in sorted(glob.glob(os.path.join(HUB, "comps", "*.json"))):
+    files = sorted(glob.glob(os.path.join(HUB, "comps", "*.json")))
+    if a.live: files = files[::max(1, len(files) // a.live)][:a.live]      # a spread across the studied lots
+    for f in files:
         c = json.load(open(f, encoding="utf-8"))
         if a.pins and c["pin"] not in a.pins: continue
+        if a.live:
+            C.TODAY = pd.Timestamp(c["as_of"])
+            try: c = json.loads(json.dumps(C.comps(c["pin"], save=False), default=str))   # as the saved files are written
+            except KeyError as e: print("skip", c["pin"], e); continue
         exp[c["pin"]] = c
         try: inputs.append(input_for(c))
         except KeyError as e: print("skip", c["pin"], e)

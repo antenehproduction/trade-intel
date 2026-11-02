@@ -6,7 +6,7 @@ LAYERS is the data hub's registry of public map layers (Phase 1): each entry say
 which city it covers, what to measure on a lot, and which fields may be read. Fields are an allow-list:
 no layer is ever read for personal names (Shoreline's easement layer has grantor/grantee; they are not listed).
 """
-import os
+import json, os
 
 KIT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(KIT, "data")
@@ -108,6 +108,10 @@ TARGET_ZIPS = ("98155", "98133", "98177", "98125", "98117", "98103", "98105", "9
 ZIP_SALE_RATIO = {"98102": 1.061, "98103": 1.09, "98105": 1.063, "98109": 1.068, "98112": 1.121, "98117": 1.088, "98119": 1.109,
                   "98125": 1.067, "98133": 1.054, "98155": 1.071, "98177": 1.115, "98199": 1.112, "98115": 1.108}
 SALE_RATIO_DEFAULT = 1.084
+try:    # the weekly refresh (kc/kc_refresh.py) rescores the target list and writes its new ratios here, so screens and the map agree
+    ZIP_SALE_RATIO = {**ZIP_SALE_RATIO, **json.load(open(os.path.join(HUB, "zip_ratio.json"), encoding="utf-8"))["ratio"]}
+except (OSError, ValueError, KeyError, TypeError):
+    pass
 
 # HUD Small Area Fair Market Rents by ZIP and bedrooms: the rent floor check in SOP 2. Add a ZIP when a study needs it.
 # FY2027 (effective Oct 1, 2026), read from fairmarketrentmap.com, which republishes HUD's table; confirm at huduser.gov before a lender package.

@@ -14,7 +14,7 @@ import numpy as np, pandas as pd
 
 D = sys.argv[1] if len(sys.argv) > 1 else "data/kc/target/"
 P = pd.read_pickle(D + "parcels.pkl"); S = pd.read_pickle(D + "sales.pkl")
-TODAY = pd.Timestamp("2026-10-22"); LONG = TODAY - pd.DateOffset(years=20)
+TODAY = pd.Timestamp(os.environ.get("KC_TODAY") or pd.Timestamp.now().date()); LONG = TODAY - pd.DateOffset(years=20)
 fit = json.loads(gzip.decompress(base64.b64decode(open("data/kc/county_out/s/fit.gz.txt").read())))
 FIT = pd.DataFrame({k: fit[k] for k in fit}).set_index("pin")
 P = P.join(FIT[["cov", "ce", "pos", "gs", "gf", "gr", "cor", "aly", "sch", "bus", "lrt"]])

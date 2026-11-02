@@ -292,3 +292,67 @@ table; the deals due in the next 7 days and overdue; and every deal in one table
 A deal opens its parcel on the map. The chart hue is the dataviz reference blue, checked against the page's light and dark panels.
 
 The deal system's own board (`hub/board_server.py`) stays as the deal system's view of its studied lots.
+
+## Weekly refresh (build step 9; 2026-11-01)
+
+| Step | Command | Output |
+|---|---|---|
+| 30. Refresh | `python kc/kc_refresh.py` (run by the Claude app's scheduled task "Map data refresh", Saturdays 7 am; its prompt is `kc/refresh_task.md`) | `data/kc/refresh/runs/<date>/`: `files/` at their published paths, `manifest.json`, `report.md`, `run.log` |
+| 31. After the publish | `python kc/kc_refresh.py --mark-published <run dir>` | `data/kc/refresh/published.json`: what the map now holds |
+| 32. Map | `python kc/kc_map_refresh.py <page>` (after the board patch) | data date in the header, sold since saved, new on the target list |
+
+**What a run does.** It takes the week's rates from FRED and asks the county for the dates of its six Assessor files (one HEAD
+request each). When the county has posted new ones, it downloads them one at a time and rebuilds, in this order:
+1. the 1-to-1 comps (`kc_comps.py`);
+2. the cards and search (`kc_county_details.py`);
+3. the target list (`kc_target_gather.py`, `kc_target_score.py`, `kc_target_page.py`);
+4. the comps store (`hub.sales_build`).
+
+Each run then:
+- screens up to 25 lots new to the qualifying tiers that have no screen card yet (`hub.batch_screen --new 25`);
+- writes the map's comps tables (`m/`, `hub.js_comps_data`) and `r/` (see below).
+
+Every 90 days the run also refreshes the parcel outlines, the OpenStreetMap buildings and the site fit. Each one is downloaded
+into a fresh folder, and the old folder comes back if the download fails or comes up more than 2% short.
+
+**`r/` on the map.**
+- `r/refresh.json` holds the county's file date, the run date, the 30-year rate, and the lots new to the first three tiers or
+  moved up a tier in the last 8 weeks. Those lots are tracked in `data/kc/refresh/targets_seen.json`.
+- `r/sold.gz.txt` holds the latest recorded sale or transfer per parcel over the last 18 months: date, price and deed type, with
+  no names.
+
+The map shows the date in its header and on every card's source note. It flags a saved deal that has a sale recorded after its
+lead came up, on the deal's card, the Today card and the deal board, unless the deal is under contract or later, already lost, or
+was kept active after that sale. It marks new and moved-up lots on the target list, which also gets a filter for them.
+
+**Checks before anything is staged.** If any check fails, the run stops, nothing is staged, and the map keeps last week's data.
+- The two parity checks run against `data/kc/refresh/engine/`: `hub.js_parity`, and `hub.js_comps_parity --live 120`, which values
+  120 studied lots again in Python on the new sales file (saved study results come from the sales file of their day, so they
+  differ from the map after any refresh for that reason alone). The engine folder is a copy of
+  the map's own `e/` files (`lib/underwrite.js`, `lib/comps.js`, `data/cost-settings.js`, `data/cost-index.js`). When ArchDraw's
+  engine changes and `e/` is republished, copy the new files there too.
+- Counts are compared with the last run: parcels within 1%, and no drop or jump past what a week of new sales explains.
+- Every changed file is scanned for the individual buyer and seller names in the county's sales file from the last 3 years. A
+  hit lists the files in the report; the names themselves go only to `name_hits.txt` in the run folder, which stays local.
+
+**Publishing.** Only changed files are staged, in batches of at most 60 MB and 200 files. `r/refresh.json` goes in the last batch,
+so the map's date changes only when everything else is up. The scheduled task does the rest:
+1. reads the map artifact;
+2. publishes each batch with the page unchanged;
+3. runs `--mark-published`.
+
+`latest.json` names the newest run and its status: `ready to publish`, `nothing to publish`, `failed` or `published`.
+
+**Changes to the scripts it runs.**
+- `kc_county_details.py` now clears only `c/` and `x/`. It used to delete `s/` and `t/` too.
+- The date `kc_county_details.py` writes comes from the county's sales file.
+- `kc_target_score.py` scores as of the run date instead of a fixed Oct 22.
+- `hub/config.py` reads the ZIP sale ratios from `data/hub/zip_ratio.json`, which each rescore writes. That keeps screens, the
+  deal system and the map's likely prices in step with the target list.
+- `kc_comps.py` takes parcel centres from the parcel outlines already on disk and fetches only what is missing. A failed fetch
+  used to drop those sales without a word: the October pool kept 29,449 sales, and the Oct 30 county data gives 55,500.
+- `kc_county_details.py` leaves out a permit description that is only an individual buyer's or seller's name from the sales file.
+  The county's descriptions are free text, and the first run's name scan found 334 of them on the cards.
+- The name scan skips strings that are recorded plat names, since a plat name is the land's legal description.
+- `hub/comps.py` `comps()` takes `save=False`, so the live parity check can value lots without writing over the saved studies.
+- HUD rents stay a yearly hand update. The report reminds you from September 2027.

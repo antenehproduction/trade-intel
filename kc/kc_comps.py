@@ -5,7 +5,7 @@ ptype: 0 detached house, 1 townhome, 2 duplex / multi-unit (2-4), 3 house + ADU/
 Arm's length = statutory or plain warranty deed, sale reason "None", one parcel on the excise affidavit, price >= $100k,
 residential principal use, and the house standing at the time of sale (year built <= sale year).
 No names are read. Run with cwd = kit dir."""
-import json, os, time
+import glob, json, os, time
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, pandas as pd, requests
 
@@ -48,9 +48,14 @@ bld = bld[(bld.sqft >= 400) & ~use.isin(["8", "38", "20"])]
 s = s.join(bld, on="pin", how="inner")
 s = s[s.yb <= s.date.dt.year]
 
-# parcel centroids: reuse kc_geo.json, fetch the rest from King County parcels
+# parcel centroids: reuse kc_geo.json and the county parcel outlines (kc_county_parcels.py); fetch only what neither has
 geo = json.load(open(K + "kc_geo.json"))
 cen = {p: v["c"] for p, v in geo.items()}
+want = set(s.pin) - set(cen)
+for f in glob.glob(K + "county_parcels/*.json"):
+    for r in json.load(open(f)):
+        if r[0] in want and r[4]:
+            xs = [q[0] for q in r[4]]; ys = [q[1] for q in r[4]]; cen[r[0]] = [(min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2]
 need = sorted(set(s.pin) - set(cen))
 print("centroids to fetch", len(need), flush=True)
 S = requests.Session(); S.headers["User-Agent"] = "TradeIntel research (public records)"
