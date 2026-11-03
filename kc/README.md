@@ -391,3 +391,29 @@ stays at the top, and the rates and cost-model line moved to a footnote. Every f
 the underwriting for all 3 offers and all 3 plans on a target lot, and through the same builder for the new-build exception, no plan
 meeting the rule, an unscreened lot, no market value, and hold and live-in plans (the last two with made-up numbers, because no lot
 that can be opened here has them).
+
+## Navigation: the Deal Map and the builder research page (UI upgrade, phase 2; 2026-11-02)
+
+| Step | Command | Output |
+|---|---|---|
+| 33. Navigation | `python kc/kc_map_nav.py <index.html>` (after `kc_map_offers.py`) | the Deal Map page |
+| 34. Builder page | `python kc/kc_map_builders.py <index.html> <builders.html>` | the builder research page, from the same source |
+
+Publish both files next to each other; the Deal Map's **Builders** button opens `builders.html` and its **← Deal map** button opens `index.html`.
+Both pages carry the same app. `<html data-page="builders">` is the only difference between them.
+
+- **The Deal Map does not load the builder and project tables** (`d/kc`, `d/p`: about 2 MB). Measured once on this laptop, with the same wait
+  before reading: the page downloads 5.5 MB against 7.5 MB, holds about 206 MB in the browser against 553 MB, and has 4,186 page elements
+  against 8,395. The map shows only what the deal work uses: target-list diamonds, saved homes and your deals. The 911 markers are those
+  (target list 498, saved homes 232, drive for dollars 170), not the project dots, which are drawn on a canvas.
+- **Two sections instead of six stacked cards and a card picker.** *Deals* holds Today and My deals; its tab shows how many follow-ups are
+  due. *Find leads* holds Find properties, the Target list, Saved homes (Zillow) and Drive for dollars, with one open at a time and its
+  list under the cards. The section and the open source are remembered in this browser. Opening a card from elsewhere (for example
+  "Show as search" on My deals) brings its section forward.
+- **One search box**, always at the top. An address opens the property; anything else is read as plain words by Find properties.
+- **Layers** are behind a button instead of covering the map; the legend lists only what the Deal Map shows.
+- **Zillow saved homes are a lead source.** A property saved as a deal within about 40 m of a saved home gets Zillow as its lead source
+  (Target list and Drive for dollars still come first). The saved homes keep their own card and map layer under Find leads.
+- **Builder research page.** Title "Builder research", the builder stats, the project list, the Build-site filters card and the map's
+  project dots; the deal cards, layers and Deal board button are not shown, and the deal layers are not drawn.
+- Not tested outside claude.ai: that the two published pages link to each other inside the claude.ai viewer.
