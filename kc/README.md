@@ -381,3 +381,13 @@ beside $712k in Best use & offers, and two finished values and two comps section
 Tested through the card's own code: the summary's most-you-can-pay matched the Best use table, the touch and offer jumps, Back, Forward and
 a reload on a link, the classic switch, the fallback state, light and dark mode, and a 375 px phone width. Not testable outside claude.ai:
 whether the address changes reach the browser's own address bar and Back button inside the claude.ai page.
+
+**Offers, redrawn (phase 1b; `kc_map_offers.py <index.html>`, after `kc_map_card.py`).** The Best use & offers section was two tables
+(four and five columns) that wrapped word by word in the 380 px sidebar. Now offers A, B and C are three cards: the price and its percent of
+market value, what the offer is (cash or hard money; the percent down with the seller carrying the land; an option that closes when the
+plat records), what the seller nets at closing and in all, and what you net. The plans are a ranked list with the best one tagged, each
+with its percent of market value, its net at the likely price and its finished value. The warning for a lot that is not screened yet
+stays at the top, and the rates and cost-model line moved to a footnote. Every figure the tables held is still there: checked against
+the underwriting for all 3 offers and all 3 plans on a target lot, and through the same builder for the new-build exception, no plan
+meeting the rule, an unscreened lot, no market value, and hold and live-in plans (the last two with made-up numbers, because no lot
+that can be opened here has them).
