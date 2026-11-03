@@ -356,3 +356,28 @@ so the map's date changes only when everything else is up. The scheduled task do
 - The name scan skips strings that are recorded plat names, since a plat name is the land's legal description.
 - `hub/comps.py` `comps()` takes `save=False`, so the live parity check can value lots without writing over the saved studies.
 - HUD rents stay a yearly hand update. The report reminds you from September 2027.
+
+## The property card, redone (UI upgrade, phase 1; 2026-11-02)
+
+`kc_map_card.py <index.html>` (after `kc_map_refresh.py`) rebuilds the parcel card. Measured on a target lot before the change: the card
+was 4,382 px tall (about five laptop screens) and gave two answers to the same questions: a $696k maximum offer in the target-list box
+beside $712k in Best use & offers, and two finished values and two comps sections.
+
+- **Decision first.** A summary under the address shows the stage and next follow-up (or "sale recorded"), then the most you can pay
+  from the full underwriting, the market value, the best plan and offers A, B and C. Until the underwriting finishes it shows the
+  assessed value or the matched-sales estimate, and for lots outside the target ZIPs it says the underwriting does not cover them.
+- **Four tabs.** Numbers (offers, comps, the target-list screen as a collapsed footnote), Property (facts, site fit, zoning, links),
+  Pipeline (the CRM) and History (sales, tax, permits). The last tab used stays selected from one property to the next. The older
+  comparable-sales table appears in Numbers only for lots the new comps do not cover.
+- **Actions in reach.** A bar at the bottom stays on screen: Log touch and Log offer jump to those fields on the Pipeline tab, Save as
+  deal for a new lead, Street View, Not interested (Undo once set aside). The offer form on a deal's pipeline now shows from the Lead
+  stage on, because logging an offer already moves the deal to the offer stage.
+- **Back and Forward work.** Opening a property adds a step to the browser history with `#p=<parcel>&y=&x=&t=<tab>`. Back closes it,
+  Forward reopens it, and a link with that address opens the property. A property opened from a link closes in place.
+- **Phones.** An open property fills the screen, and its buttons are at least 40 px tall.
+- **Classic card.** "Use the classic card" at the bottom of the Property tab switches to the old layout (kept in this browser), and
+  "Use the new card" switches back. Both are built from the same sections.
+
+Tested through the card's own code: the summary's most-you-can-pay matched the Best use table, the touch and offer jumps, Back, Forward and
+a reload on a link, the classic switch, the fallback state, light and dark mode, and a 375 px phone width. Not testable outside claude.ai:
+whether the address changes reach the browser's own address bar and Back button inside the claude.ai page.
