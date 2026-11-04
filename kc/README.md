@@ -417,3 +417,23 @@ Both pages carry the same app. `<html data-page="builders">` is the only differe
 - **Builder research page.** Title "Builder research", the builder stats, the project list, the Build-site filters card and the map's
   project dots; the deal cards, layers and Deal board button are not shown, and the deal layers are not drawn.
 - Not tested outside claude.ai: that the two published pages link to each other inside the claude.ai viewer.
+
+## Startup that cannot hang quietly (2026-11-03)
+
+`kc_map_robust.py <index.html>` (after `kc_map_nav.py`, before `kc_map_builders.py`). The live map sat on "Loading county sites and lot layers…"
+and the page gave no way to tell a slow file from a failed one or from its own script stopping. The published page and every startup file
+were checked byte for byte against the working copies, which load fine, so the cause is in the live environment; this patch makes the
+page say which.
+
+- **Timeouts and retries.** Every file fetch gives up after 45 s and is tried up to three times (a 404 is not retried). No
+  AbortController: `Promise.race`, as the project rules require. `?tmo=<ms>` in the address shortens the wait for testing.
+- **The status pill names each step** ("Loading trees…", "Loading lot lines…") and, when a step fails, says what could not be loaded and
+  offers a Reload button.
+- **A broken script is reported.** If the page's script throws while the pill is showing, the pill says "Something stopped the map:"
+  with the error and its line number, and stops overwriting that message.
+- **Lot lines load when you zoom in.** Parcels, buildings and the county's lot lines (3.5 MB) are drawn only from zoom 15-16, so they are
+  fetched once, the first time the map reaches zoom 14 or a property is opened. Startup falls from 5.5 MB to 2.0 MB.
+
+Tested locally with a file that never answers (gives up after three tries), one that fails twice then answers (loads), a missing file
+(one try), a deliberately thrown error in the page script and a missing base-map file (each reported in the pill), and the property card
+and the builder page unchanged. Not testable here: the live claude.ai viewer.
