@@ -13,6 +13,7 @@ import json, os, subprocess, sys, time
 from typing import Optional
 
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 
 # -- kit root (parent of this file's directory) --------------------------------
@@ -180,6 +181,11 @@ def _strategy_to_result(s: dict) -> StrategyResult:
 
 
 # -- routes --------------------------------------------------------------------
+
+@app.get("/", include_in_schema=False)
+def root():
+    return RedirectResponse("/docs")
+
 
 @app.get("/health")
 def health():
