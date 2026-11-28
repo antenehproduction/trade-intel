@@ -22,7 +22,7 @@ def slim_products(cp):
         r = g.get("rents") or {}
         keep.append(dict(product=g["product"], base=g.get("base"), subject=dict(sf=(g.get("subject") or {}).get("sf")),
                          rents=dict(base=r.get("base"), zestimate=r.get("zestimate"), hud=r.get("hud")),
-                         rates=dict(pct=dict(ln_lot=((g.get("rates") or {}).get("pct") or {}).get("ln_lot", 0))),
+                         rates=dict(pct={k: ((g.get("rates") or {}).get("pct") or {}).get(k, 0) for k in ("ln_lot", "ln_sf")}),
                          per_home=g.get("per_home"), per_sf=g.get("per_sf")))
     return keep
 

@@ -140,7 +140,7 @@ def need_for(L, key, price, close_days, owner=False):
 def broker(pin):
     deal = json.load(open(os.path.join(HUB, "deals", f"{pin}.json")))
     uw = json.load(open(os.path.join(HUB, "underwrite", f"{pin}.json")))
-    L = U.Lot(pin, uw["price"]); lib = library(); b = borrower(); offer = deal["offer"]
+    L = U.Lot(pin, uw["price"], uw.get("build")); lib = library(); b = borrower(); offer = deal["offer"]
     key = next(s["key"] for s in uw["strategies"] if s["cases"]["base"]["name"] == offer["strategy"])
     opts = {o["code"]: o for o in offer["options"]}
     out = dict(pin=pin, address=deal["address"], strategy=offer["strategy"], borrower=b, rates=L.rate_note, library_updated=lib["updated"], offers={}, owner_path=None, others=[])

@@ -28,6 +28,9 @@ app = FastAPI(title="Trade-Intel API", version="1.0.0")
 class AnalyzeRequest(BaseModel):
     address: str
     price: Optional[float] = None
+    units: Optional[int] = None        # your townhome count for the build plans (default: the estimate)
+    sf: Optional[float] = None         # your square feet: per unit, or the total when sf_mode == "total"
+    sf_mode: str = "unit"
 
 
 class CompsProduct(BaseModel):
@@ -89,6 +92,12 @@ def _run(mod: str, pin: str, extra_args: list = None) -> tuple[int, str]:
     p = subprocess.run(cmd, cwd=KIT, env=env, capture_output=True, text=True)
     last_err = (p.stderr.strip().splitlines() or [""])[-1]
     return p.returncode, last_err
+
+
+def _same_build(have, want) -> bool:
+    """a cached underwrite is reused only when it was run with the same build numbers (None = the estimate)"""
+    norm = lambda b: None if not b else (b.get("units") or None, float(b["sf"]) if b.get("sf") else None, bool(b.get("total")))
+    return norm(have) == norm(want)
 
 
 def _grade(best_strategy: dict, screen_data: dict) -> tuple[str, str]:
@@ -230,9 +239,14 @@ def analyze(body: AnalyzeRequest):
     # 5. Run underwrite (unless fresh and newer than comps)
     comps_mtime2 = os.path.getmtime(comps_path) if os.path.exists(comps_path) else 0
     under_mtime = os.path.getmtime(underwrite_path) if os.path.exists(underwrite_path) else 0
-    if not (under_mtime > comps_mtime2 and time.time() - under_mtime < FRESH_DAYS * 86400):
+    want = {"units": body.units, "sf": body.sf, "total": body.sf_mode == "total"} if (body.units or body.sf) else None
+    cached = _load(underwrite_path) if os.path.exists(underwrite_path) else None
+    same_build = cached is not None and _same_build(cached.get("build"), want)
+    if not (same_build and under_mtime > comps_mtime2 and time.time() - under_mtime < FRESH_DAYS * 86400):
         price_arg = str(int(body.price)) if body.price else None
         extra = ["--price", price_arg] if price_arg else []
+        if body.units: extra += ["--units", str(int(body.units))]
+        if body.sf: extra += ["--sf", str(body.sf)] + (["--sf-total"] if body.sf_mode == "total" else [])
         code, err = _run("underwrite", pin, extra)
         if code:
             raise HTTPException(status_code=502, detail=f"underwrite failed: {err}")
