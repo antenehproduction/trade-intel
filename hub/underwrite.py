@@ -63,7 +63,7 @@ def noi_month(rent, value, kind, management=True, tax=True):
 
 # ---------- the lot ----------
 class Lot:
-    def __init__(self, pin, price=None):
+    def __init__(self, pin, price=None, build=None):
         sc = json.load(open(os.path.join(HUB, "screens", f"{pin}.json")))
         cp = json.load(open(os.path.join(HUB, "comps", f"{pin}.json")))
         self.pin, self.address, self.city, self.zone = pin, sc["address"], sc["city"], sc["zone"]
@@ -72,8 +72,17 @@ class Lot:
         self.cond, self.yb, self.oil = f.get("condition") or 3, f.get("year_built") or 1950, f.get("oil_heat")
         self.likely = sc["quick"].get("likely_price"); self.price = price or self.likely
         self.homes = r["homes"] if isinstance(r["homes"], int) else int((re.search(r"\d+", str(r["homes"])) or [4])[0])
-        if str(r["homes"]).startswith("no maximum"): self.homes = 10_000        # Shoreline NR1: no cap; homes_on (bulk) decides
+        # a zone minimum ("at least N") is kept apart from the cap: "no maximum" sets the cap to a placeholder that only homes_on's bulk limit may replace
+        m_min = re.search(r"at least (\d+)", str(r["homes"]))
+        self.min_homes = int(m_min.group(1)) if m_min else 0
+        if "no maximum" in str(r["homes"]): self.homes = 10_000        # no cap (Shoreline NR1, MUR): homes_on (bulk) decides
         self.mur = (self.zone or "").upper().startswith("MUR")
+        if self.mur and not self.min_homes and self.homes < 10_000: self.min_homes = self.homes   # MUR minimum given as a bare number
+        # your own build: units and square feet, per unit or in total (None = the estimate)
+        b = build or {}
+        units, sf = b.get("units"), b.get("sf")
+        self.ov = dict(units=round(units) if units and units > 0 else None, sf=float(sf) if sf and sf > 0 else None,
+                       total=b.get("mode") == "total") if (units and units > 0) or (sf and sf > 0) else None
         self.split = r.get("split_lots") or 1
         self.frontages = 2 if sc.get("site", {}).get("corner") else 1
         self.trees = any(c["check"] == "Large trees" and "arborist" in c["detail"] for c in sc["checks"])
@@ -116,7 +125,7 @@ class Lot:
         Shoreline NR (SMC 20.50.020, no FAR): its own count per lot or per sq ft, the transit figures within 1/2 mile of Link; NR1 has no
         maximum, so three-storey townhomes on half the lot (its hardscape cap). Shoreline MUR: no density cap; three-storey townhomes on
         55% of the lot, and never below the zone minimum"""
-        if self.mur: return max(math.ceil(self.homes * area / self.lot), int(0.55 * area // (unit_sf / 3)))
+        if self.mur: return max(math.ceil(self.min_homes * area / self.lot), int(0.55 * area // (unit_sf / 3)))
         z = (self.zone or "").upper()
         if self.city == "Shoreline" and z in SHO_NR:
             per, sf, tper, tsf = SHO_NR[z][:4]
@@ -249,8 +258,12 @@ def build(L, price, case, keep_house=True, sell=True):
         k = max(L.split, 2); area = L.lot / k
         n = (k - 1) * L.homes_on(area, th_sf); house_v = L.house_on(area, case)
     else:
-        n = min(L.homes, L.homes_on(L.lot, th_sf)); house_v = 0
-    if n < 2: return None
+        n = L.homes_on(L.lot, th_sf) if L.mur else min(L.homes, L.homes_on(L.lot, th_sf)); house_v = 0   # MUR: no cap, bulk decides
+    subj_sf = th_sf
+    if L.ov:                                  # your build replaces the estimate: units first, then sq ft per unit or the total split across them
+        if L.ov["units"]: n = L.ov["units"]
+        if L.ov["sf"]: th_sf = L.ov["sf"] / n if L.ov["total"] else L.ov["sf"]
+    if n < (1 if L.ov and L.ov["units"] else 2): return None
     months = C["months"]["design"] + cc["permit_months"] + c["extra"] + C["months"]["build"] + C["months"]["sale"]
     lines = acquisition(L, price, months)
     if keep_house: lines["Renovation (incl. 7% contingency)"] = L.rehab()
@@ -260,7 +273,11 @@ def build(L, price, case, keep_house=True, sell=True):
     soft = (n * (C["design_per_home"] + cc["permit"] + cc["utility"] + C["misc_per_home"]) + C["studies"] + C["legal"] + C["plat"]["unit_lot"] + C["plat_per_lot"] * n) * (1 + C["soft_contingency"])
     lines["Design, permits, utility and impact fees, studies, unit-lot plat, legal, 10% contingency"] = soft
     lines["Builder's risk insurance"] = hard * C["builders_risk"]
-    th_v = L.value("townhome", case); gross = n * th_v + house_v; base = sum(lines.values())
+    th_v = L.value("townhome", case)
+    if th_sf != subj_sf:                      # a different home size: scale the comps' value by their size rate (ln_sf), else by $/sf
+        ks = ((L.p["townhome"].get("rates") or {}).get("pct") or {}).get("ln_sf"); ks = ks / 100 if ks else 1
+        th_v *= (th_sf / subj_sf) ** ks
+    gross = n * th_v + house_v; base = sum(lines.values())
     loan, interest = finance(base, gross, price * (1 + C["closing"]), months, C["months"]["build"], C["months"]["sale"], L.cons_rate(case))
     # rent the existing house while designing and permitting (and during the build when it is kept)
     rent_m = (C["months"]["design"] + cc["permit_months"] + c["extra"]) + (C["months"]["build"] if keep_house else 0)
@@ -330,12 +347,15 @@ def build_exception(L, fn):
     return dict(ceiling=price if ok else None, tests=tests, why=why, price_at_tests=price)
 
 
-def underwrite(pin, price=None):
-    L = Lot(pin, price)
+def underwrite(pin, price=None, build=None):
+    L = Lot(pin, price, build)
     out = dict(pin=pin, address=L.address, city=L.city, zone=L.zone, lot=L.lot, price=L.price, likely=L.likely, rates=L.rate_note,
                criteria={k: K[k] for k in ("profit_min_net", "profit_min_roc", "profit_net_required", "rule70_low", "rule70_high", "keeper_cushion_mo", "construction_ltc",
                                            "construction_ltv", "hold_ltv", "hold_dscr")},
-               cases={k: v["label"] for k, v in CASES.items()}, strategies=[], notes=[])
+               cases={k: v["label"] for k, v in CASES.items()}, strategies=[], notes=[], build=L.ov)
+    if L.ov: out["notes"].append("Your build: " + (f"{L.ov['units']} townhomes" if L.ov["units"] else "the estimated count")
+                                 + (f", {L.ov['sf']:,.0f} sf {'in total' if L.ov['total'] else 'each'}" if L.ov["sf"] else ", the comps' home size")
+                                 + "; home values scaled from the comps by size")
     if L.mur: out["notes"].append(f"{L.zone} expects apartments or stacked flats at its minimum density, with affordable units; the townhome strategies here are a floor, and multifamily underwriting is not built yet")
     if L.trees: out["notes"].append("Large trees on the lot: an arborist report may shrink the buildable area; unit counts assume it does not")
     for key, fn in STRATEGIES:
@@ -456,5 +476,9 @@ def markdown(o):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(); ap.add_argument("pin"); ap.add_argument("--price", type=float)
+    ap.add_argument("--units", type=int, help="your townhome count for the build plans (default: the estimate)")
+    ap.add_argument("--sf", type=float, help="your square feet, per unit unless --sf-total")
+    ap.add_argument("--sf-total", action="store_true", help="--sf is the total across all units")
     a = ap.parse_args()
-    print(markdown(underwrite(a.pin, a.price)))
+    bld = dict(units=a.units, sf=a.sf, mode="total" if a.sf_total else "unit") if (a.units or a.sf) else None
+    print(markdown(underwrite(a.pin, a.price, bld)))

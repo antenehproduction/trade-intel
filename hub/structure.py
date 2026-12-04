@@ -157,7 +157,7 @@ STACKS = [
 def structure(pin, key=None):
     uw = json.load(open(os.path.join(HUB, "underwrite", f"{pin}.json")))
     sc = json.load(open(os.path.join(HUB, "screens", f"{pin}.json")))
-    L = U.Lot(pin, uw["price"])
+    L = U.Lot(pin, uw["price"], uw.get("build"))
     sells = [s for s in uw["strategies"] if s["cases"]["base"]["kind"] == "sell" and (s["max"]["base"].get("ceiling") or (s.get("exception") or {}).get("ceiling"))]
     if key is None:
         if not sells: raise SystemExit("No sale strategy meets the bars at any price: walk, or re-run the comps and underwriting")
